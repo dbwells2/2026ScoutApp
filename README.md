@@ -19,6 +19,8 @@ Installs as an app (Chrome: ⋮ → Install app; Safari: Share → Add to Home S
 - `manifest.webmanifest`, `icon-*.png`, `apple-touch-icon.png` – install as an app
 - `falcon.png` (top bar), `logo.png` (Join screen) – Team 5166 branding. Colors are the logo's green `#007234` and black, set as `--green` at the top of the styles in `index.html`.
 - `app-qr.svg` – the QR code above
+- `brand/logo-original.webp` – the original logo the branding was cut from
+- `CLAUDE.md`, `docs/` – notes for developers and AI assistants (see the end of this page)
 - `sw.js` – offline support (bump `VERSION` in it when you want phones to drop old saved copies)
 
 ## How it works
@@ -73,3 +75,12 @@ Hub and phones each have a **Backup** card (hub: Data tab; phones: bottom of the
 All scouting fields live in `GAME.fields` near the top of the script in `index.html`, and the pre-scouting page in `GAME.pre.fields`. Edit those lists (name, type, period, points) and the screens, QR format, reports and CSV all follow. Change `GAME.id` when a list changes, and put the old id in `GAME.prev` so data already saved carries over.
 
 Currently set up with 2025 game fields as placeholders.
+
+See `docs/KICKOFF-2027.md` for the 2027 plan.
+
+## For whoever works on this next
+Start with these, in the repo:
+- [`CLAUDE.md`](CLAUDE.md): how the code is laid out, data and QR formats, how to run and test it, and the rules to keep. Claude Code reads it automatically; with any other AI chat, attach it.
+- [`docs/DECISIONS.md`](docs/DECISIONS.md): why the app works the way it does.
+- [`docs/KICKOFF-2027.md`](docs/KICKOFF-2027.md): what to bring and the steps for the 2027 game.
+- [`docs/SCANNER.md`](docs/SCANNER.md): the barcode scanner we chose and how to set it up.
