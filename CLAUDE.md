@@ -67,6 +67,7 @@ Everything lives in the browser's localStorage. Keys:
 - `scout.<GAME.id>.phone` and `scout.<GAME.id>.hub`: match records keyed `match-team`. Each record: `{match, team, color, v:{field values}, ts, comment, scout, sent?, renamed?}`.
 - `scout.<GAME.id>.prePhone` and `scout.<GAME.id>.preHub` (capital H): pre-scouting, keyed by team.
 - Robot photos: IndexedDB database `scout-photos`, store `p`, keys `hub|<team>.<id>` or `phone|<team>.<id>`, values `{team, id, ts, by, data (JPEG data URL), got?}`. Kept in IndexedDB because localStorage holds only about 5 MB. The `PH` object in the **robot photos** section loads them all into memory at startup so backup files can include them. They travel only in backup files (`photos` array), never in QR codes or cloud sync.
+- `scout.teams.hub.info`: team details from TBA keyed by team number, `{school, city, state, country, rookie, web}` (`tbaTeams` / `tbaFillTeamInfo`). Part of the team list, so backups and cloud sync carry it.
 - `scout.schedule` `{hub, phone}`, `scout.teams` `{hub, phone}`, `scout.picks`, `scout.roster`, `scout.settings`, `scout.cloud` (hub only: sheet link and password).
 
 Uninstalling the app does not clear this data; the browser keeps it per site. The **Start a new event** button does.

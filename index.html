@@ -400,6 +400,7 @@ dl.pre{display:grid;grid-template-columns:max-content 1fr;gap:4px 14px;margin:0 
   <div id="t-team" class="hide">
     <div class="card">
       <div class="row" style="justify-content:space-between"><h2 id="teamHead" style="margin:0"></h2><button id="teamBack">&larr; All teams</button></div>
+      <p id="teamInfo" class="mute" style="margin:6px 0 0"></p>
       <div class="tagbar"><span class="mute">Pick list</span><div class="pills" id="teamTagSeg"></div>
         <label class="chk" style="font-size:16px;min-height:0"><input type="checkbox" id="teamPicked"> Picked</label></div>
       <label for="teamNote">Notes for the pick list</label>
@@ -1406,7 +1407,7 @@ function teamsFromSched() {
   const same = old && old.event === s.event, list = same ? old.list.slice() : [], have = new Set(list.map(x => x[0]));
   let added = 0; nums.forEach(t => { if (!have.has(t)) { list.push([t, nameIn(old, t)]); added++; } });
   if (!added && same) return 0;
-  teamsDB.hub = {event: s.event, list: list.sort((a, b) => a[0] - b[0]), src: same ? old.src : 'from the schedule', at: Date.now()}; save(K_TEAMS, teamsDB);
+  teamsDB.hub = {event: s.event, list: list.sort((a, b) => a[0] - b[0]), src: same ? old.src : 'from the schedule', at: Date.now(), info: old?.info || {}}; save(K_TEAMS, teamsDB);
   return added;
 }
 function renderEvent() {
@@ -1453,9 +1454,9 @@ function parseTeams(text) {
   const stated = text.match(/\b(?:Competing\s+)?Teams\s+(\d{1,3})\b/i);
   return {list: [...out].sort((a, b) => a[0] - b[0]), stated: stated ? +stated[1] : null};
 }
-function setTeams(list, src, note = '') {
+function setTeams(list, src, note = '', info) {
   const ev = clean(settings.eventKey) || teamsDB.hub?.event || 'event';
-  teamsDB.hub = {event: ev, list, src, at: Date.now()}; save(K_TEAMS, teamsDB);
+  teamsDB.hub = {event: ev, list, src, at: Date.now(), info: {...(teamsDB.hub?.info || {}), ...(info || {})}}; save(K_TEAMS, teamsDB);
   state.push = 'T'; state.pushIdx = 0; renderEvent();
   $('tlMsg').textContent = `Loaded ${list.length} teams for ${ev} from ${src}.${note}`;
 }
@@ -1474,12 +1475,9 @@ $('tlTba').addEventListener('click', async () => {
   if (!/^\d{4}[a-z0-9]+$/.test(ev || '')) { msg.textContent = 'Enter an event code above, like 2027miket.'; $('eventKey').focus(); return; }
   msg.textContent = 'Loading from The Blue Alliance…'; $('tlTba').disabled = true;
   try {
-    const r = await fetch(`https://www.thebluealliance.com/api/v3/event/${ev}/teams/simple`, {headers:{'X-TBA-Auth-Key':k}});
-    if (r.status === 401) throw new Error('TBA rejected the read key.');
-    if (!r.ok) throw new Error(r.status === 404 ? `TBA has no event called ${ev}.` : 'TBA answered with error ' + r.status + '.');
-    const list = (await r.json()).map(t => [t.team_number, t.nickname || '']).filter(t => t[0] > 0).sort((a, b) => a[0] - b[0]);
+    const {list, info} = await tbaTeams(k, ev);
     if (!list.length) throw new Error(`TBA has no teams for ${ev} yet.`);
-    setTeams(list, 'The Blue Alliance');
+    setTeams(list, 'The Blue Alliance', ' School and city are on each team\'s page.', info);
   } catch (e) { msg.textContent = e instanceof TypeError ? 'Could not reach The Blue Alliance. Check the internet connection, or copy and paste the teams page.' : e.message; }
   finally { $('tlTba').disabled = false; }
 });
@@ -1553,6 +1551,26 @@ async function tbaRead(k, ev) {
   } catch {}
   return {rows, ranks};
 }
+/* Team details from TBA (nickname, school, city, rookie year, website). Kept in the team list as `info`,
+   so backups and cloud sync carry them to hubs without a key. */
+async function tbaTeams(k, ev) {
+  const r = await fetch(`https://www.thebluealliance.com/api/v3/event/${ev}/teams`, {headers:{'X-TBA-Auth-Key':k}});
+  if (r.status === 401) throw new Error('TBA rejected the read key.');
+  if (!r.ok) throw new Error(r.status === 404 ? `TBA has no event called ${ev}.` : 'TBA answered with error ' + r.status + '.');
+  const ts = (await r.json()).filter(t => t.team_number > 0), info = {};
+  ts.forEach(t => info[t.team_number] = {school:t.school_name || '', city:t.city || '', state:t.state_prov || '', country:t.country || '', rookie:t.rookie_year || null, web:t.website || ''});
+  return {list: ts.map(t => [t.team_number, t.nickname || '']).sort((a, b) => a[0] - b[0]), info};
+}
+// fill in names and details for teams the list has no details for yet (once the schedule is in, without changing who is on the list)
+let tbaInfoTried = 0;
+async function tbaFillTeamInfo(k, ev) {
+  const T = teamsDB.hub; if (!T || T.event !== ev || Date.now() - tbaInfoTried < 60 * 60000) return 0;
+  const need = T.list.filter(([t]) => !T.info?.[t]); if (!need.length) return 0;
+  tbaInfoTried = Date.now();
+  const {list, info} = await tbaTeams(k, ev), nm = Object.fromEntries(list);
+  T.info = {...(T.info || {}), ...info}; T.list = T.list.map(([t, n]) => [t, n || nm[t] || '']);
+  save(K_TEAMS, teamsDB); return need.filter(([t]) => info[t]).length;
+}
 const tbaNetMsg = 'Could not reach The Blue Alliance. Check the internet connection. (The claude.ai preview blocks outside sites; this works when the app is hosted as its own site.)';
 $('tbaBtn').addEventListener('click', async () => {
   const k = settings.tbaKey, ev = settings.eventKey, msg = $('tbaMsg');
@@ -1564,6 +1582,7 @@ $('tbaBtn').addEventListener('click', async () => {
     if (!rows.length) throw new Error(`TBA has no qualification schedule for ${ev} yet. It usually appears the evening before quals start.`);
     setSched(ev, rows, 'The Blue Alliance');
     if (ranks) { sched.hub.ranks = ranks; save(K_SCHED, sched); msg.textContent += ` Official rankings for ${Object.keys(ranks).length} teams.`; }
+    tbaInfoTried = 0; try { const n = await tbaFillTeamInfo(k, ev); if (n) msg.textContent += ` Team details (school, city) for ${n} teams.`; } catch {}
     tbaAuto.last = Date.now(); tbaAuto.err = ''; renderTbaAuto();
   } catch (e) {
     msg.textContent = e instanceof TypeError ? tbaNetMsg + ' Use the copy-and-paste steps below instead.' : e.message;
@@ -1607,6 +1626,7 @@ async function tbaTick(now) {
         else tbaAuto.note = 'nothing new';
       }
     }
+    try { if (await tbaFillTeamInfo(k, ev)) tbaAuto.note += (tbaAuto.note ? ', ' : '') + 'team details added'; } catch {}
   } catch (e) { tbaAuto.err = e instanceof TypeError ? 'no internet, or TBA could not be reached.' : e.message; }
   tbaAuto.last = Date.now(); tbaAuto.busy = false; renderTbaAuto();
 }
@@ -1778,6 +1798,10 @@ function renderTeam() {
   const rs = Object.values(hub).filter(r => r.team === state.team).sort((a, b) => a.match - b.match);
   const t = teamStats().find(x => x.team === state.team);
   $('teamHead').textContent = 'Team ' + state.team + (hubName(state.team) ? ' · ' + hubName(state.team) : '');
+  { const i = teamsDB.hub?.info?.[state.team] || {}, place = [i.city, i.state, i.country].filter(Boolean).join(', '), web = /^https?:\/\//i.test(i.web || '') ? i.web : '';
+    $('teamInfo').innerHTML = [i.school && esc(i.school), place && esc(place), i.rookie && 'Rookie year ' + i.rookie,
+      web && `<a href="${esc(web)}" target="_blank" rel="noopener">Website</a>`,
+      `<a href="https://www.thebluealliance.com/team/${state.team}" target="_blank" rel="noopener">TBA page</a>`].filter(Boolean).join(' · '); }
   const pp = pickOf(state.team);
   $('teamTagSeg').innerHTML = TAGS.map(([v, l]) => `<button data-v="${v}" aria-pressed="${(pp.tag || '') === v}">${l}</button>`).join('');
   $('teamPicked').checked = !!pp.picked;
