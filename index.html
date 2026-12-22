@@ -251,7 +251,7 @@ dl.pre{display:grid;grid-template-columns:max-content 1fr;gap:4px 14px;margin:0 
 <section id="v-hub" class="hide">
   <div class="row" style="margin-bottom:14px">
     <div class="seg" id="hubTabs"><button data-t="join">Join</button><button data-t="event">Event</button><button data-t="scan">Scan</button><button data-t="teams">Teams</button><button data-t="plan">Preview</button><button data-t="matches">Matches</button><button data-t="data">Data</button></div>
-    <span class="mute" id="hubCount"></span><button class="tag hide" id="bakNag" style="border:0;min-height:30px"></button>
+    <span class="mute" id="hubCount"></span><button class="tag hide" id="bakNag" style="border:0;min-height:30px"></button><button class="tag hide" id="cloudChip" style="border:0;min-height:30px"></button>
   </div>
 
   <div id="t-join" class="hide">
@@ -415,6 +415,7 @@ dl.pre{display:grid;grid-template-columns:max-content 1fr;gap:4px 14px;margin:0 
         <p class="mute"><b>Pre-scouting:</b> one row per team, every pre-scouting field.</p>
         <div class="row"><button class="go" id="preCsvCopy">Copy pre-scout CSV</button><button id="preCsvDl">Download pre-scout CSV</button></div></div>
       <div class="card bak" data-kind="hub"></div>
+      <div class="card" id="cloudCard"></div>
       <div class="card"><h2>Try it out</h2><p class="mute" style="margin-top:0">Fill the hub with a made-up event (18 teams, 10 matches each) to see the reports.</p>
         <div class="row"><button id="demoHub">Load sample event</button><button id="clearHub">Clear match data</button><button id="clearPre">Clear pre-scouting</button></div></div>
     </div>
@@ -1077,7 +1078,7 @@ function renderHub() {
   if (state.tab === 'team') renderTeam();
   if (state.tab === 'matches') renderMatches();
   if (state.tab === 'plan') renderPlan();
-  if (state.tab === 'data') renderBak();
+  if (state.tab === 'data') { renderBak(); renderCloud(); }
 }
 $('hubTabs').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; if (b.dataset.t !== 'scan') hScan.stop(); state.tab = b.dataset.t; renderHub(); window.claude?.hot?.snapshot?.(() => state); });
 /* The paste box takes one code or many in a row (a scanner emptying its memory): each code starts at its
@@ -1922,7 +1923,139 @@ function start(d) {
   addEventListener('pointerdown', guard, true); addEventListener('keydown', guard, true);
 }
 window.claude?.hot?.ready ? window.claude.hot.ready(start) : start(window.claude?.hot?.data ?? {});
-renderBak(); AUTO.init();
+
+/* ---------- cloud sync (Google Sheet) ----------
+   A hub with internet sends what it has to a Google Sheet the team owns (through the Apps Script in sheet-sync.gs)
+   and gets back what other hubs sent: matches, pre-scouting, the schedule and the team list. Pick list tags and
+   notes stay on each hub. Each record is sent once, and again only when it changes. Where two hubs have the same
+   record, the newer one wins, as with backups. With no signal nothing is lost: changes wait and go at the next try. */
+const K_CLOUD = 'scout.cloud';
+let cloud = load(K_CLOUD, {url:'', pw:'', auto:true, sent:{}});
+const saveCloud = () => localStorage.setItem(K_CLOUD, JSON.stringify(cloud)); // not through save(): no backup rewrite
+const hsh = s => { let h = 5381; for (let i = 0; i < s.length; i++) h = (h * 33 ^ s.charCodeAt(i)) >>> 0; return h.toString(36) + s.length.toString(36); };
+const recBody = r => { const {got, sent, ...b} = r; return JSON.stringify(b); };
+/* the schedule and team list carry `at`, the time they last changed on any hub, so the newest copy wins */
+const META = {sched: () => sched.hub, teams: () => teamsDB.hub};
+const metaHash = k => META[k]() ? hsh(JSON.stringify({...META[k](), at:0})) : '';
+const metaSeen = {sched: metaHash('sched'), teams: metaHash('teams')};
+function stampMeta(k) {
+  const h = metaHash(k); if (h === metaSeen[k]) return; metaSeen[k] = h;
+  if (META[k]()) { META[k]().at = Date.now(); localStorage.setItem(k === 'sched' ? K_SCHED : K_TEAMS, JSON.stringify(k === 'sched' ? sched : teamsDB)); }
+}
+function cloudItems() {
+  const m = Object.entries(hub).map(([k, r]) => ({id:'m:' + k, key:k, ts:r.ts, data:recBody(r), r}));
+  const p = Object.entries(preHub).map(([t, r]) => ({id:'p:' + t, key:t, ts:r.ts, data:recBody(r), r}));
+  const e = Object.keys(META).filter(k => META[k]()).map(k => ({id:'e:' + k, key:k, ts:META[k]().at || 0, data:JSON.stringify(META[k]())}));
+  return {m, p, e};
+}
+const isPending = it => cloud.sent[it.id] !== hsh(it.data);
+const cloudPending = () => { const c = cloudItems(); return [...c.m, ...c.p, ...c.e].filter(isPending).length; };
+async function cloudCall(op, extra = {}) {
+  const ctl = new AbortController(), t = setTimeout(() => ctl.abort(), 45000);
+  try {
+    const r = await fetch(cloud.url, {method:'POST', body:JSON.stringify({op, pw:cloud.pw, event:sched.hub?.event || teamsDB.hub?.event || '', ...extra}), signal:ctl.signal});
+    let j; try { j = await r.json(); } catch { throw new Error(r.ok ? 'The link answered, but not as the scouting script. Check that it ends in /exec.' : 'The sheet answered with error ' + r.status); }
+    if (!j.ok) throw Object.assign(new Error(j.error || 'The sheet refused'), {fromSheet:true});
+    if (j.sheet) cloud.sheet = j.sheet; if (j.event) cloud.event = j.event;
+    return j;
+  } catch (e) {
+    if (e.fromSheet) throw e;
+    throw new Error(navigator.onLine === false ? 'No internet connection' : e.name === 'AbortError' ? 'The sheet took too long to answer' : 'Could not reach the sheet (no signal, or a wrong link)');
+  } finally { clearTimeout(t); }
+}
+let cloudApplying = false, cloudBusy = false, cloudErr = '', cloudTimer = 0;
+async function cloudSync(manual) {
+  if (!cloud.url || cloudBusy) return; cloudBusy = true; cloudErr = ''; renderCloud();
+  let sent = 0, got = 0;
+  try {
+    // 1. send what changed here, a few hundred at a time
+    const c = cloudItems(), stamp = ms => localStamp(ms);
+    const tables = [
+      {name:'Matches', head:['updated','match','team','color','scout', ...F.map(f => f.id), 'total_pts', 'comment'], items:c.m.filter(isPending),
+        row: it => [stamp(it.r.ts * 60000), it.r.match, it.r.team, it.r.color || '', it.r.scout || '', ...F.map(f => it.r.v[f.id] ?? ''), score(it.r).total, it.r.comment || '']},
+      {name:'Pre-scouting', head:['updated','team','name','scout', ...P.map(f => f.id)], items:c.p.filter(isPending),
+        row: it => [stamp(it.r.ts * 60000), it.r.team, hubName(it.r.team), it.r.scout || '', ...P.map(f => preTxt(f, it.r.v[f.id]))]},
+      {name:'Event', head:['updated','what'], items:c.e.filter(isPending),
+        row: it => { const o = JSON.parse(it.data); return [it.ts ? stamp(it.ts) : '', it.key === 'sched' ? `Schedule for ${o.event}: ${o.rows.length} matches` : `Team list for ${o.event}: ${o.list.length} teams`]; }},
+    ];
+    for (const t of tables) for (let i = 0; i < t.items.length; i += 250) {
+      const part = t.items.slice(i, i + 250);
+      await cloudCall('put', {tables:[{name:t.name, head:t.head, recs:part.map(it => ({key:it.key, ts:it.ts, row:t.row(it), data:it.data}))}]});
+      part.forEach(it => cloud.sent[it.id] = hsh(it.data)); sent += part.length; saveCloud();
+    }
+    // 2. get what the other hubs sent; where both have a record, the newer wins (a tie goes to the sheet unless changed here)
+    const j = await cloudCall('get'), T = j.tables || {}, b = blankV(F), bp = blankV(P);
+    let chM = false, chP = false;
+    const take = (mine, id, s) => { const local = mine ? {id, data:recBody(mine)} : null;
+      return !mine || s.ts > mine.ts || (s.ts === mine.ts && !isPending(local) && recBody(mine) !== s.data); };
+    (T.Matches || []).forEach(s => { let r; try { r = JSON.parse(s.data); } catch { return; } const id = 'm:' + s.key;
+      if (take(hub[s.key], id, s)) { r.v = {...b, ...r.v}; r.got = 0; hub[s.key] = r; chM = true; got++; }
+      if (hsh(recBody(hub[s.key])) === hsh(s.data)) cloud.sent[id] = hsh(s.data); });
+    (T['Pre-scouting'] || []).forEach(s => { let r; try { r = JSON.parse(s.data); } catch { return; } const id = 'p:' + s.key;
+      if (take(preHub[s.key], id, s)) { r.v = {...bp, ...r.v}; r.got = 0; preHub[s.key] = r; chP = true; got++; }
+      if (hsh(recBody(preHub[s.key])) === hsh(s.data)) cloud.sent[id] = hsh(s.data); });
+    (T.Event || []).forEach(s => { let o; try { o = JSON.parse(s.data); } catch { return; } const k = s.key; if (!META[k]) return;
+      if (!META[k]() || (o.at || 0) > (META[k]().at || 0)) {
+        cloudApplying = true;
+        if (k === 'sched') { sched.hub = o; metaSeen.sched = metaHash('sched'); save(K_SCHED, sched); }
+        else { teamsDB.hub = o; metaSeen.teams = metaHash('teams'); save(K_TEAMS, teamsDB); }
+        cloudApplying = false; got++;
+      }
+      if (JSON.stringify(META[k]()) === s.data) cloud.sent['e:' + k] = hsh(s.data); });
+    cloudApplying = true; if (chM) save(K_HUB, hub); if (chP) save(K_PRE_H, preHub); cloudApplying = false;
+    cloud.lastSync = Date.now(); saveCloud();
+    if (manual || got) toast(`Sync: sent ${sent}, got ${got}`);
+    if (got && state.mode === 'hub' && state.tab !== 'scan') renderHub(); else renderHubCount();
+  } catch (e) { cloudErr = e.message; if (manual) toast('Sync: ' + e.message); }
+  cloudBusy = false; renderCloud();
+}
+// with "Keep in sync" on: send changes 5 seconds after they happen, and check for others' every 2 minutes while open
+function cloudSoon() { if (!cloud.url || !cloud.auto) return; clearTimeout(cloudTimer); cloudTimer = setTimeout(() => cloudSync(false), 5000); renderCloud(); }
+setInterval(() => { if (cloud.url && cloud.auto && document.visibilityState === 'visible') cloudSync(false); }, 120000);
+addEventListener('online', () => cloudSoon());
+function cloudChip() {
+  const el = $('cloudChip'); if (!el) return;
+  if (!cloud.url) { el.classList.add('hide'); return; }
+  const n = cloudPending(); el.classList.remove('hide');
+  el.className = 'tag' + (cloudErr || n ? '' : ' ok');
+  el.textContent = cloudBusy ? 'Syncing…' : cloudErr ? `Not synced${n ? ': ' + n + ' waiting' : ''}` : n ? `${n} waiting to sync` : cloud.lastSync ? 'Synced ' + new Date(cloud.lastSync).toLocaleTimeString([], {hour:'numeric', minute:'2-digit'}) : 'Sheet connected';
+}
+function renderCloud() {
+  cloudChip();
+  const el = $('cloudCard'); if (!el) return;
+  if (!cloud.url) {
+    el.innerHTML = `<h2>Cloud sync (Google Sheet)</h2><p class="mute" style="margin-top:0">Hubs with internet share their data through a Google Sheet your team owns, so a phone collecting in the stands and the hub in the pits see the same thing. One-time setup: see <b>Cloud sync</b> in the app's instructions (README) on GitHub. Use cellular data: Wi-Fi hotspots aren't allowed at events.</p>
+      <label for="clUrl">Script link (ends in /exec)</label><input id="clUrl" inputmode="url" autocomplete="off" placeholder="https://script.google.com/macros/s/.../exec">
+      <label for="clPw" style="margin-top:8px">Team password (set in the script)</label><input id="clPw" type="password" autocomplete="off">
+      <div class="row" style="margin-top:10px"><button class="go" id="clConnect">Connect</button></div><p class="mute" id="clMsg" style="margin-bottom:0"></p>`;
+    return;
+  }
+  const n = cloudPending();
+  el.innerHTML = `<h2>Cloud sync (Google Sheet)</h2>
+    <p style="margin-top:0">${cloudBusy ? '<span class="tag ok">Syncing…</span>' : cloudErr ? `<span class="tag">Not synced</span> ${esc(cloudErr)}` : cloud.lastSync ? `<span class="tag ok">Synced</span> ${when(cloud.lastSync)}` : '<span class="tag ok">Connected</span>'}
+    ${n ? `<br><b>${n}</b> record${n === 1 ? '' : 's'} waiting to send.` : ''}${cloud.event ? `<br>Sheet's event: <b>${esc(cloud.event)}</b>` : ''}</p>
+    <label class="chk"><input type="checkbox" id="clAuto"${cloud.auto ? ' checked' : ''}> Keep in sync by itself (sends changes as they happen, checks for others' every 2 minutes)</label>
+    <p class="mute">Matches, pre-scouting, the schedule and the team list are shared. Pick list tags and notes stay on this hub. Records deleted here are not deleted from the sheet.</p>
+    <div class="row"><button class="go" id="clSync">Sync now</button>${cloud.sheet ? `<a class="btnlink" href="${esc(cloud.sheet)}" target="_blank" rel="noopener">Open the sheet</a>` : ''}<button id="clOff">Disconnect</button></div>`;
+}
+document.addEventListener('click', async e => {
+  const id = e.target.id;
+  if (id === 'clConnect') {
+    const url = $('clUrl').value.trim(), pw = $('clPw').value;
+    if (!/^https:\/\/script\.google(usercontent)?\.com\/.+/.test(url)) { $('clMsg').textContent = 'That doesn\'t look like an Apps Script link. It starts with https://script.google.com/ and ends in /exec.'; return; }
+    cloud = {...cloud, url, pw, sent:{}}; $('clMsg').textContent = 'Checking…';
+    try { await cloudCall('ping'); saveCloud(); renderCloud(); cloudSync(true); }
+    catch (err) { cloud.url = ''; $('clMsg').textContent = err.message; }
+  }
+  if (id === 'clSync') cloudSync(true);
+  if (id === 'clOff') ask('Disconnect this hub from the sheet? Its data stays here and in the sheet.', 'Disconnect', () => { cloud = {url:'', pw:'', auto:cloud.auto, sent:{}}; saveCloud(); cloudErr = ''; renderCloud(); });
+  if (id === 'cloudChip') { state.tab = 'data'; renderHub(); }
+});
+document.addEventListener('change', e => { if (e.target.id === 'clAuto') { cloud.auto = e.target.checked; saveCloud(); if (cloud.auto) cloudSoon(); } });
+// every save: restamp a changed schedule or team list, and send changes to the sheet soon
+{ const before = onSave; onSave = k => { before?.(k); if (k === K_SCHED) stampMeta('sched'); if (k === K_TEAMS) stampMeta('teams');
+  if ([K_HUB, K_PRE_H, K_SCHED, K_TEAMS].includes(k)) { if (!cloudApplying) cloudSoon(); else renderCloud(); } }; }
+renderBak(); AUTO.init(); renderCloud(); if (cloud.url && cloud.auto) cloudSoon();
 // ask the browser not to clear this app's storage when the device runs low on space
 navigator.storage?.persist?.().catch(() => {});
 // offline support and installing as an app (only where the app runs from its own site)

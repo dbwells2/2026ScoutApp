@@ -30,6 +30,25 @@ Phones have a **Pre** mode: one page per team (drive, weight, size, auto, what i
 - **Matches:** the **Scouting check** compares each alliance's scouted points with the official score and flags big gaps, with a per-scout summary.
 - **Data:** CSV exports (matches, teams, pre-scouting) and **Backup**.
 
+## Cloud sync (Google Sheet)
+Hubs with internet can share data through a Google Sheet the team owns: a phone collecting codes in the stands uploads, and the hub in the pits (and anyone else running Hub) gets the same data. Matches, pre-scouting, the schedule and the team list are shared; pick list tags and notes stay on each hub. Where two hubs have the same record, the newer one wins. Scouts' phones still send by QR and need no internet.
+
+**At events, use cellular data, never a phone's Wi-Fi hotspot: FIRST doesn't allow hotspots.** With no signal nothing is lost; changes wait and go at the next try.
+
+One-time setup, per event:
+1. Make a new Google Sheet in the team's Google account (one sheet per event).
+2. In the sheet: **Extensions → Apps Script**. Delete what's there and paste all of [sheet-sync.gs](sheet-sync.gs).
+3. On the line `const PASSWORD = 'change-me';` put your own team password. Click **Save**.
+4. **Deploy → New deployment**, gear icon → **Web app**. Execute as: **Me**. Who has access: **Anyone**. Click **Deploy**, and allow access when Google asks (on "Google hasn't verified this app", choose Advanced → Go to project).
+5. Copy the **Web app URL** (ends in `/exec`).
+6. On each hub: **Data → Cloud sync**, paste the link and the password, **Connect**.
+
+"Anyone" means anyone with the link can reach the script, but it does nothing without the password. The link and password stay on hubs; they are never put in the phones' codes.
+
+With **Keep in sync by itself** on (the default), a hub sends changes a few seconds after they happen and checks for other hubs' data every 2 minutes while the app is open. The chip next to the record count shows **Synced**, or how many records are waiting. The sheet's Matches and Pre-scouting tabs are readable tables; sort or filter a copy, but don't edit rows there (hubs would put them back). Records deleted on a hub are not deleted from the sheet.
+
+If you change the script later, use **Deploy → Manage deployments → edit → Version: New version** so the link stays the same.
+
 ## Backup
 Hub and phones each have a **Backup** card (hub: Data tab; phones: bottom of the Scout and Pre screens).
 - **Save backup file:** one file with everything on that device. **Load backup file** merges it (newer copy of each record wins) or replaces. A phone's backup can be loaded on the hub to rescue matches a broken phone never sent.
