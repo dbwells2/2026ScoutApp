@@ -435,6 +435,17 @@ dl.pre{display:grid;grid-template-columns:max-content 1fr;gap:4px 14px;margin:0 
       <div id="rotLoad" class="mute" style="margin-top:8px"></div>
     </div>
     <div class="card">
+      <h2>Fix scout names</h2>
+      <p class="mute" style="margin-top:0">When a sub forgot to change the name on the phone, or a name was typed two ways, move matches to the right name here. Only this hub's records change; the match data stays the same, and a phone sending the same matches again won't undo it.</p>
+      <div class="medit" style="grid-template-columns:repeat(auto-fill,minmax(150px,1fr))">
+        <div><label for="fnFrom">From</label><select id="fnFrom" class="rot" style="min-height:48px;width:100%;border:1px solid var(--line);border-radius:10px;background:var(--card);color:inherit;padding:8px"></select></div>
+        <div><label for="fnTo">To</label><input id="fnTo" list="fnNames" autocomplete="off" placeholder="Name"><datalist id="fnNames"></datalist></div>
+        <div><label for="fnA">From match</label><input id="fnA" inputmode="numeric" placeholder="first"></div>
+        <div><label for="fnB">To match</label><input id="fnB" inputmode="numeric" placeholder="last"></div>
+      </div>
+      <div class="row" style="margin-top:10px"><button class="go" id="fnGo">Move matches</button><span class="mute" id="fnMsg"></span></div>
+    </div>
+    <div class="card">
       <h2>Coverage</h2>
       <p class="mute" style="margin-top:0">Every robot in every match, with the scout planned for it. A match counts as due once it has an official score or a later match has been scanned.</p>
       <div class="legend"><span class="c-ok" style="background:light-dark(#e1f1e6,#173323);color:var(--deep)">Scanned</span><span style="background:light-dark(#e6eefc,#18233a);color:var(--blue)">Scanned, by someone else</span><span style="background:light-dark(#fde3e1,#3a1714);color:var(--red)">Missing</span><span class="mute">Not played yet</span></div>
@@ -597,6 +608,8 @@ function score(r) {
 
 /* ---------- compact text format for QR ----------
    SCOUT1|R25|scout name|1/2~row~row...   each row: match,team,color,<fields in GAME order>,minutes36,comment(may hold commas)
+   A line @name switches the scout for the rows after it, so one phone shared by two scouts (a sub, a new shift)
+   still credits each match to whoever was named on the phone when it was scouted.
    Lines are separated by ~, not line breaks, because some barcode scanners drop or change the Enter key between lines.
    Codes from before this change used line breaks; readers accept both. */
 const clean = s => String(s || '').replace(/[\r\n|~]/g, ' ').trim();
@@ -611,26 +624,32 @@ function decode(text) {
   if (h[0] === 'SCHED1') throw new Error('That is a schedule code. Scan it on a phone (Get schedule from hub).');
   if (h[0] !== 'SCOUT1') throw new Error('Not a scouting code');
   if (h[1] !== GAME.id) throw new Error('Code is for game ' + h[1] + ', this hub expects ' + GAME.id);
-  const fixed = 3 + F.length + 1;
-  return {scout: h[2] || '?', part: h[3] || '', rows: lines.map(l => {
+  const fixed = 3 + F.length + 1, names = new Set(); let who = h[2] || '?';
+  const rows = lines.map(l => {
+    if (l[0] === '@') { who = l.slice(1).trim() || '?'; return null; }
     const p = l.split(','); if (p.length < fixed) throw new Error('Damaged row: ' + l.slice(0, 30));
-    const r = {match:+p[0], team:+p[1], color:p[2], v:{}, ts:parseInt(p[3 + F.length], 36) || 0, comment:p.slice(fixed).join(','), scout:h[2] || '?'};
+    const r = {match:+p[0], team:+p[1], color:p[2], v:{}, ts:parseInt(p[3 + F.length], 36) || 0, comment:p.slice(fixed).join(','), scout:who};
     F.forEach((f, i) => { const x = p[3 + i]; r.v[f.id] = f.type === 'choice' ? x : (+x || 0); });
-    return r;
-  })};
+    names.add(who); return r;
+  }).filter(Boolean);
+  return {scout: [...names].join(' + ') || h[2] || '?', part: h[3] || '', rows};
 }
-// splits rows into as few codes as fit the size limit; each code starts with head|k/n
-function packCodes(rows, lineOf, head, limit) {
-  const enc = new TextEncoder(), out = []; let cur = [], size = 0;
+// splits rows into as few codes as fit the size limit; each code starts with head|k/n.
+// With who(row), rows carry their own scout: head|name|k/n, plus an @name line wherever the name changes.
+function packCodes(rows, lineOf, head, limit, who) {
+  const enc = new TextEncoder(), out = []; let cur = [], size = 0, last = null;
+  if (who) rows = rows.slice().sort((a, b) => who(a).localeCompare(who(b)) || a.match - b.match);
   rows.forEach(r => {
-    const line = lineOf(r), n = enc.encode(line).length + 1;
+    const name = who ? who(r) : '', line = lineOf(r), n = enc.encode(line).length + 1 + (who && name !== last ? enc.encode(name).length + 2 : 0);
     if (cur.length && size + n > limit) { out.push(cur); cur = []; size = 0; }
-    cur.push({r, line}); size += n;
+    if (!cur.length) last = null;
+    cur.push({r, line, name, at: who && name !== last}); size += n; last = name;
   });
   if (cur.length) out.push(cur);
-  return out.map((c, i) => ({rows: c.map(x => x.r), text: `${head}|${i + 1}/${out.length}${SEP}` + c.map(x => x.line).join(SEP)}));
+  return out.map((c, i) => ({rows: c.map(x => x.r), text: `${head}${who ? '|' + c[0].name : ''}|${i + 1}/${out.length}${SEP}` +
+    c.map((x, j) => (x.at && j ? '@' + x.name + SEP : '') + x.line).join(SEP)}));
 }
-const chunks = (rows, limit) => packCodes(rows, encodeRow, `SCOUT1|${GAME.id}|${clean(settings.scout) || 'scout'}`, limit);
+const chunks = (rows, limit) => packCodes(rows, encodeRow, `SCOUT1|${GAME.id}`, limit, r => clean(r.scout || settings.scout) || 'scout');
 /* Pre-scouting codes (phone -> hub):
    PRE1|R25B|scout name|1/2   then lines: team,minutes36,<pre fields in GAME.pre order>
    Commas, |, ~, % and line breaks inside values are written as %2C, %7C, %7E, %25, %0A. */
@@ -847,6 +866,18 @@ function renderHome() {
     : '<p class="mute">No matches yet.</p>';
 }
 $('scoutName').addEventListener('input', e => { settings.scout = e.target.value; save(K_SET, settings); });
+/* A new name on a shared phone (a sub, a new shift): matches already on it keep the name they were scouted under.
+   If some unsent ones are under another name, ask, in case the new scout forgot to change it before starting. */
+$('scoutName').addEventListener('change', () => {
+  const now = clean(settings.scout), nn = s => clean(s).toLowerCase(); if (!now) return;
+  const other = Object.values(phone).filter(r => !r.sent && nn(r.scout) !== now.toLowerCase()).sort((a, b) => a.match - b.match);
+  if (!other.length) return;
+  const was = [...new Set(other.map(r => clean(r.scout) || 'no name'))].join(', ');
+  const list = [...new Set(other.map(r => r.match))].reduce((a, m) => { const l = a[a.length - 1]; if (l && m === l[1] + 1) l[1] = m; else a.push([m, m]); return a; }, []).map(([x, y]) => x === y ? x : `${x}–${y}`).join(', ');
+  const fix = () => { other.forEach(r => r.scout = now); save(K_PHONE, phone); show(); toast(`Match${other.length > 1 ? 'es' : ''} ${list} now under ${now}`); };
+  ask(`Match${other.length > 1 ? 'es' : ''} ${list} on this phone ${other.length > 1 ? 'are' : 'is'} saved under ${was} and not sent yet. Did ${now} scout ${other.length > 1 ? 'them' : 'it'}?`,
+    `Yes, change to ${now}`, fix, `No, keep ${was}`, () => {});
+});
 $('matchNo').addEventListener('input', fillTeam);
 $('teamNo').addEventListener('input', () => { delete $('teamNo').dataset.auto; $('autoTeam').textContent = ''; });
 $('stationPills').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return;
@@ -1027,7 +1058,7 @@ function renderEntry() {
   $('sheet').classList.toggle('ns', !!r.v.noshow);
 }
 function change(fn) {
-  const r = phone[state.edit]; fn(r); r.ts = nowTs(); r.sent = false; r.scout = settings.scout || r.scout;
+  const r = phone[state.edit]; fn(r); r.ts = nowTs(); r.sent = false; r.scout = r.scout || settings.scout; // keeps the name it was scouted under
   save(K_PHONE, phone); renderEntry(); show();
 }
 $('v-entry').addEventListener('click', e => {
@@ -1080,8 +1111,12 @@ function importText(text, how) {
     const k = key(r), old = hub[k];
     r.got = Date.now(); // when it reached the hub, for the backup reminder
     if (!old) { hub[k] = r; added++; }
-    else if (encodeRow(old) === encodeRow(r) && old.scout === r.scout) same++;
-    else if (r.ts >= old.ts) { if (old.scout !== r.scout) r.other = old.scout; hub[k] = r; updated++; }
+    else if (encodeRow(old) === encodeRow(r) && (old.scout === r.scout || old.renamed)) same++; // renamed on the hub: keep the fix
+    else if (r.ts >= old.ts) {
+      if (old.renamed && normName(r.scout) === normName(old.renamed)) { r.scout = old.scout; r.renamed = old.renamed; } // an edit from the phone keeps the hub's name fix
+      else if (old.scout !== r.scout) r.other = old.scout;
+      hub[k] = r; updated++;
+    }
     else older++;
   });
   save(K_HUB, hub);
@@ -1701,7 +1736,25 @@ function makeRotation(keepPlayed) {
   roster.names = names; roster.shifts = shifts; save(K_ROSTER, roster);
   return names.length < 6 ? `Only ${names.length} scouts, so some stations are left empty.` : `${shifts.length} shifts of ${len} matches${kept.length ? `; the ${kept.length} already under way were kept` : ''}.`;
 }
-function renderScouts() { renderRotation(); renderCoverage(); renderScoutAcc(); }
+function renderScouts() { renderRotation(); renderFixNames(); renderCoverage(); renderScoutAcc(); }
+const shownName = s => clean(s).replace(/\s*\(hub\)$/i, '');
+function renderFixNames() {
+  const cnt = {}; Object.values(hub).forEach(r => { const n = shownName(r.scout) || '?'; cnt[n] = (cnt[n] || 0) + 1; });
+  const cur = $('fnFrom').value, names = Object.keys(cnt).sort((a, b) => a.localeCompare(b));
+  $('fnFrom').innerHTML = names.map(n => `<option value="${esc(n)}"${n === cur ? ' selected' : ''}>${esc(n)} (${cnt[n]})</option>`).join('') || '<option value="">No matches yet</option>';
+  $('fnNames').innerHTML = [...new Set([...roster.names, ...names])].map(n => `<option value="${esc(n)}">`).join('');
+}
+$('fnGo').addEventListener('click', () => {
+  const from = $('fnFrom').value, to = clean($('fnTo').value), a = parseInt($('fnA').value, 10) || 0, b = parseInt($('fnB').value, 10) || Infinity;
+  if (!from) return; if (!to) { $('fnMsg').textContent = 'Type the right name.'; return $('fnTo').focus(); }
+  const rs = Object.values(hub).filter(r => normName(r.scout) === normName(from) && r.match >= a && r.match <= b);
+  if (!rs.length) { $('fnMsg').textContent = `No matches from ${from} in that range.`; return; }
+  const range = a || b < Infinity ? ` in matches ${a || 'start'}–${b < Infinity ? b : 'end'}` : '';
+  ask(`Move ${rs.length} robot-match${rs.length > 1 ? 'es' : ''} from ${from} to ${to}${range}?`, 'Move', () => {
+    rs.forEach(r => { r.renamed = r.renamed || r.scout; r.scout = to; r.got = Date.now(); });
+    save(K_HUB, hub); $('fnMsg').textContent = `Moved ${rs.length} from ${from} to ${to}.`; $('fnTo').value = ''; renderScouts();
+  });
+});
 function renderRotation() {
   if (document.activeElement !== $('rosterNames')) $('rosterNames').value = roster.names.join('\n');
   if (document.activeElement !== $('shiftLen')) $('shiftLen').value = roster.len || 6;
