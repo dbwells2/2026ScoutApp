@@ -5,6 +5,13 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Scout FRC proof of concept</title>
 <meta name="claude:search" content="An FRC match-scouting web app for phones with a tablet hub. The hub loads the qualification schedule from The Blue Alliance and sends it to each phone by QR code, so each driver station's team fills in automatically; scouts tap counters, then show one QR code holding many matches for the hub to scan and rank teams. Green header bar that turns red or blue for the alliance. Similar to a robotics scouting app or match tracker.">
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#8FBC8F">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Scout">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Barlow:wght@400;500;600&display=swap" rel="stylesheet">
 <style>
@@ -539,7 +546,7 @@ function go(view) {
   }
   show(); scrollTo(0, 0);
 }
-function setMode(m) { state.mode = m; subPushed = false; if (location.hash !== '#' + m) history.replaceState(null, '', '#' + m); show(); }
+function setMode(m) { state.mode = m; settings.mode = m; save(K_SET, settings); subPushed = false; if (location.hash !== '#' + m) history.replaceState(null, '', '#' + m); show(); }
 let leaving = false;
 function askLeave() {
   if (document.querySelector('.modal')) return;
@@ -1018,7 +1025,8 @@ document.addEventListener('visibilitychange', () => { if (document.visibilitySta
 function start(d) {
   if (d && d.mode) Object.assign(state, d);
   const h = location.hash.slice(1);
-  if (h === 'hub') state.mode = 'hub'; else if (h.startsWith('scout')) state.mode = 'scout';
+  if (h === 'hub') state.mode = 'hub'; else if (h.startsWith('scout')) state.mode = 'scout'; else if (settings.mode) state.mode = settings.mode;
+  settings.mode = state.mode; save(K_SET, settings);
   state.view = 'home'; // always open on the main screen
   history.replaceState(null, '', '#' + state.mode);
   show();
@@ -1032,6 +1040,8 @@ function start(d) {
   addEventListener('pointerdown', guard, true); addEventListener('keydown', guard, true);
 }
 window.claude?.hot?.ready ? window.claude.hot.ready(start) : start(window.claude?.hot?.data ?? {});
+// offline support and installing as an app (only where the app runs from its own site)
+if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol)) navigator.serviceWorker.register('sw.js').catch(() => {});
 }
 </script>
 </body>

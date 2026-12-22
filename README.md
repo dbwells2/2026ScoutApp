@@ -6,6 +6,13 @@ A match-scouting web app for FRC. Scouts use phones (team or their own, Android 
 - Phones: `https://dbwells2.github.io/2026ScoutApp/#scout`, then Add to Home Screen
 - Hub: `https://dbwells2.github.io/2026ScoutApp/#hub` (its **Join** tab shows a QR code of the phone link)
 
+Installs as an app (Chrome: ⋮ → Install app; Safari: Share → Add to Home Screen) and opens with no internet after the first visit.
+
+## Files
+- `index.html` – the whole app
+- `manifest.webmanifest`, `icon-*.png`, `apple-touch-icon.png` – install as an app
+- `sw.js` – offline support (bump `VERSION` in it when you want phones to drop old saved copies)
+
 ## How it works
 1. **Hub → Event:** load the qualification schedule from The Blue Alliance (read key), or paste the copied TBA / FIRST Events schedule page.
 2. **Hub → Event → Send to phones:** each phone scans the schedule code and picks its station (Red 1–3, Blue 1–3). Team numbers fill in automatically.
