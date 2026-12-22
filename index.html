@@ -268,7 +268,8 @@ th.r{color:var(--red)}th.b{color:var(--blue)}
         <h2 style="margin:0">Team rankings</h2>
         <label class="chk" style="font-size:16px"><input type="checkbox" id="dropWorst"> Drop each team's worst match</label>
       </div>
-      <p class="mute">Tap a column to sort. Tap a team for its match-by-match page.</p>
+      <p class="mute" style="margin-bottom:2px">Tap a column to sort. Tap a team for its match-by-match page. <b>Avg pts</b> is from your scouting; <b>OPR</b> is calculated from official alliance scores.</p>
+      <p class="mute" id="oprNote" style="margin-top:0"></p>
       <div class="scroll"><table id="teamTable"></table></div>
     </div>
   </div>
@@ -287,8 +288,10 @@ th.r{color:var(--red)}th.b{color:var(--blue)}
 
   <div id="t-data" class="hide">
     <div class="grid2">
-      <div class="card"><h2>Export</h2><p class="mute" style="margin-top:0">One row per team per match, every field, for a spreadsheet.</p>
-        <div class="row"><button class="go" id="csvCopy">Copy CSV</button><button id="csvDl">Download CSV</button></div></div>
+      <div class="card"><h2>Export</h2><p class="mute" style="margin-top:0"><b>Match data:</b> one row per team per match, every field, plus the team's OPR.</p>
+        <div class="row"><button class="go" id="csvCopy">Copy CSV</button><button id="csvDl">Download CSV</button></div>
+        <p class="mute"><b>Team summary:</b> one row per team, as on the Teams tab, with avg pts and OPR.</p>
+        <div class="row"><button class="go" id="teamCsvCopy">Copy team CSV</button><button id="teamCsvDl">Download team CSV</button></div></div>
       <div class="card"><h2>Try it out</h2><p class="mute" style="margin-top:0">Fill the hub with a made-up event (18 teams, 10 matches each) to see the reports.</p>
         <div class="row"><button id="demoHub">Load sample event</button><button id="clearHub">Clear hub data</button></div></div>
     </div>
@@ -808,12 +811,19 @@ function renderJoin() { const u = joinUrl(); $('joinBox').innerHTML = qrSvg(u); 
 
 // event schedule
 $('pushSeg').innerHTML = `<button data-p="ALL">Whole schedule</button>` + STS.map((s, i) => `<button data-p="${i}" data-c="${stnColor(i)}" aria-label="Only ${STN[i]}">${s}</button>`).join('');
+/* rows: [match, R1, R2, R3, B1, B2, B3] with optional [.., red score, blue score] for played matches.
+   Teams go in rows (sent to phones); scores are kept apart in sched.hub.scores for OPR. */
 function setSched(event, rows, src) {
-  rows = rows.filter(r => r.length === 7 && r.every(n => n > 0)).sort((a, b) => a[0] - b[0]);
+  rows = rows.filter(r => r.length >= 7 && r.slice(0, 7).every(n => n > 0)).sort((a, b) => a[0] - b[0]);
   if (!rows.length) throw new Error('No usable matches found');
-  sched.hub = {event: clean(event) || 'event', rows, src, at: Date.now()}; save(K_SCHED, sched);
+  const scores = {};
+  rows.forEach(r => { if (r.length >= 9 && r[7] >= 0 && r[8] >= 0) scores[r[0]] = [r[7], r[8]]; });
+  rows = rows.map(r => r.slice(0, 7));
+  sched.hub = {event: clean(event) || 'event', rows, scores, src, at: Date.now()}; save(K_SCHED, sched);
   state.pushIdx = 0; renderEvent();
-  $('tbaMsg').textContent = `Loaded ${rows.length} qualification matches for ${sched.hub.event} from ${src}.`;
+  const ns = Object.keys(scores).length;
+  $('tbaMsg').textContent = `Loaded ${rows.length} qualification matches for ${sched.hub.event} from ${src}` +
+    (ns ? `, ${ns} with scores (used for OPR on the Teams tab).` : '. No scores yet: load again after matches are played to get OPR.');
 }
 function renderEvent() {
   $('tbaKey').value = settings.tbaKey || ''; $('eventKey').value = settings.eventKey || ''; eventLinks();
@@ -852,7 +862,8 @@ $('tbaBtn').addEventListener('click', async () => {
     if (!r.ok) throw new Error('TBA answered with error ' + r.status + '.');
     const teamNo = s => parseInt(String(s).replace(/^frc/, ''), 10) || 0;
     const rows = (await r.json()).filter(m => m.comp_level === 'qm')
-      .map(m => [m.match_number, ...m.alliances.red.team_keys.map(teamNo), ...m.alliances.blue.team_keys.map(teamNo)]);
+      .map(m => [m.match_number, ...m.alliances.red.team_keys.map(teamNo), ...m.alliances.blue.team_keys.map(teamNo),
+        m.alliances.red.score ?? -1, m.alliances.blue.score ?? -1]);
     if (!rows.length) throw new Error(`TBA has no qualification schedule for ${ev} yet. It usually appears the evening before quals start.`);
     setSched(ev, rows, 'The Blue Alliance');
   } catch (e) {
@@ -862,20 +873,28 @@ $('tbaBtn').addEventListener('click', async () => {
 /* Reads a schedule from text copied off The Blue Alliance's or FIRST's event page
    (Select all, Copy), or from plain lines: match, R1, R2, R3, B1, B2, B3. */
 function parseSchedule(text) {
-  const tbaLayout = /red score/i.test(text); // TBA: red teams, red score, blue teams, blue score. FIRST: six teams, then scores.
   text = text.replace(/\b\d{1,2}:\d{2}(\s*[AP]M)?/gi, ' ').replace(/\b\d{1,2}\/\d{1,2}(\/\d{2,4})?\b/g, ' ');
   const marks = [...text.matchAll(/\b(?:quals?|qualifications?|qual\.?|qm|q)\s*#?\s*(\d{1,3})\b/gi)];
   if (marks.length) {
-    const rows = {};
-    marks.forEach((m, i) => {
-      const chunk = text.slice(m.index + m[0].length, i + 1 < marks.length ? marks[i + 1].index : undefined);
-      const n = (chunk.match(/\b\d+\b/g) || []).slice(0, 8).map(Number);
-      const teams = tbaLayout && n.length >= 7 ? [n[0], n[1], n[2], n[4], n[5], n[6]] : n.slice(0, 6);
-      if (teams.length === 6) rows[+m[1]] = [+m[1], ...teams];
-    });
-    return Object.values(rows);
+    const chunks = marks.map((m, i) => [+m[1], (text.slice(m.index + m[0].length, i + 1 < marks.length ? marks[i + 1].index : undefined).match(/\b\d+\b/g) || []).slice(0, 8).map(Number)]);
+    /* Two page layouts: six teams then red and blue scores (FIRST, current TBA), or
+       red teams, red score, blue teams, blue score (some TBA views). Read it both ways and keep
+       the one with fewer distinct team numbers: scores read as teams make lots of fake teams. */
+    const read = tbaWay => {
+      const rows = {};
+      chunks.forEach(([m, n]) => {
+        const row = tbaWay && n.length >= 7 ? [n[0], n[1], n[2], n[4], n[5], n[6], ...(n.length >= 8 ? [n[3], n[7]] : [])]
+          : n.length >= 8 ? n.slice(0, 8) : n.slice(0, 6);
+        // the first complete row for a match wins (stats text like "High Score 155 in Q42" must not replace it)
+        if (row.length >= 6 && row.slice(0, 6).every(t => t > 0) && !rows[m]) rows[m] = [m, ...row];
+      });
+      return Object.values(rows);
+    };
+    const distinct = rows => new Set(rows.flatMap(r => r.slice(1, 7))).size;
+    const a = read(false), b = read(true);
+    return distinct(b) < distinct(a) ? b : a;
   }
-  return text.split('\n').map(l => (l.match(/\d+/g) || []).slice(0, 7).map(Number)).filter(r => r.length === 7);
+  return text.split('\n').map(l => (l.match(/\d+/g) || []).slice(0, 9).map(Number)).filter(r => r.length === 7 || r.length === 9);
 }
 $('schedPasteBtn').addEventListener('click', () => {
   try { setSched(settings.eventKey || 'pasted', parseSchedule($('schedPaste').value), 'the pasted page'); $('schedPaste').value = ''; }
@@ -890,29 +909,61 @@ function eventLinks() {
 const DEMO_TEAMS = [148,254,1678,2056,3310,4414,5352,6328,971,1323,2910,118,930,4481,5940,7457,8033,9128];
 $('sampleSched').addEventListener('click', () => {
   const rows = []; for (let m = 1; m <= 60; m++) rows.push([m, ...[...DEMO_TEAMS].sort(() => Math.random() - .5).slice(0, 6)]);
+  // made-up scores: each team has a hidden strength, plus noise and fouls
+  const str = {}; DEMO_TEAMS.forEach(t => str[t] = 8 + Math.random() * 40);
+  const al = ts => Math.round(ts.reduce((a, t) => a + str[t] * (.7 + Math.random() * .6), 0) + Math.random() * 8);
+  rows.forEach(r => r.push(al(r.slice(1, 4)), al(r.slice(4, 7))));
   setSched('sample', rows, 'made-up sample data');
 });
 
+/* OPR (offensive power rating): the points each team adds to its alliance's score, found by least squares
+   over every played match: for each alliance, OPR(t1) + OPR(t2) + OPR(t3) ≈ alliance score.
+   Alliance scores include penalty points the other alliance gave away, as on TBA. */
+function calcOpr() {
+  const s = sched.hub; if (!s || !s.scores) return {};
+  const eqs = [];
+  s.rows.forEach(r => { const sc = s.scores[r[0]]; if (sc) { eqs.push([r.slice(1, 4), sc[0]]); eqs.push([r.slice(4, 7), sc[1]]); } });
+  const teams = [...new Set(eqs.flatMap(e => e[0]))], ix = new Map(teams.map((t, i) => [t, i])), n = teams.length;
+  if (!n || eqs.length < n) return {}; // too few matches to solve yet
+  // normal equations (AᵀA) x = Aᵀb, with a tiny ridge so the system always solves
+  const M = teams.map(() => new Float64Array(n + 1));
+  eqs.forEach(([ts, sc]) => ts.forEach(a => { const i = ix.get(a); M[i][n] += sc; ts.forEach(b => M[i][ix.get(b)] += 1); }));
+  M.forEach((row, i) => row[i] += 1e-6);
+  for (let c = 0; c < n; c++) { // Gaussian elimination with partial pivoting
+    let p = c; for (let r = c + 1; r < n; r++) if (Math.abs(M[r][c]) > Math.abs(M[p][c])) p = r;
+    [M[c], M[p]] = [M[p], M[c]];
+    for (let r = c + 1; r < n; r++) { const f = M[r][c] / M[c][c]; if (f) for (let k = c; k <= n; k++) M[r][k] -= f * M[c][k]; }
+  }
+  const x = new Float64Array(n);
+  for (let r = n - 1; r >= 0; r--) { let v = M[r][n]; for (let k = r + 1; k < n; k++) v -= M[r][k] * x[k]; x[r] = v / M[r][r]; }
+  const out = {}; teams.forEach((t, i) => out[t] = x[i]); return out;
+}
+const oprMatches = () => Object.keys(sched.hub?.scores || {}).length;
+
 // team rankings
 function teamStats() {
-  const by = {};
+  const by = {}, opr = calcOpr();
   Object.values(hub).forEach(r => (by[r.team] ||= []).push(r));
+  Object.keys(opr).forEach(t => by[t] ||= []); // teams with OPR but no scouting yet still get a row
   return Object.entries(by).map(([team, rs]) => {
+    if (!rs.length) return {team:+team, n:0, avg:null, auto:null, teleop:null, end:null, deep:null, broke:0, best:null, opr:opr[team] ?? null};
     let list = rs.map(r => ({r, s:score(r)}));
     if (settings.dropWorst && list.length > 1) { const w = list.reduce((a, b) => b.s.total < a.s.total ? b : a); list = list.filter(x => x !== w); }
     const n = list.length, avg = k => list.reduce((a, x) => a + x.s[k], 0) / n;
     return {team:+team, n:rs.length, avg:avg('total'), auto:avg('auto'), teleop:avg('teleop'), end:avg('end'),
       deep:list.filter(x => x.r.v.park === 'D').length / n, broke:rs.filter(r => r.v.aBroke || r.v.tBroke).length,
-      best:Math.max(...list.map(x => x.s.total))};
+      best:Math.max(...list.map(x => x.s.total)), opr:opr[team] ?? null};
   });
 }
-const TCOLS = [['team','Team'],['n','Matches'],['avg','Avg pts'],['auto','Auto'],['teleop','Teleop'],['end','Endgame'],['best','Best'],['deep','Deep climb'],['broke','Broke']];
+const TCOLS = [['team','Team'],['n','Matches'],['avg','Avg pts'],['opr','OPR'],['auto','Auto'],['teleop','Teleop'],['end','Endgame'],['best','Best'],['deep','Deep climb'],['broke','Broke']];
 function renderTeams() {
-  const st = teamStats().sort((a, b) => state.sort === 'team' ? a.team - b.team : b[state.sort] - a[state.sort]);
+  const st = teamStats().sort((a, b) => state.sort === 'team' ? a.team - b.team : (b[state.sort] ?? -1e9) - (a[state.sort] ?? -1e9));
+  const nm = oprMatches();
+  $('oprNote').textContent = nm ? `OPR from ${nm} played matches on the loaded schedule. It settles down after each team has played 5 or more.` : 'OPR appears once the schedule is loaded with scores (Event tab: load again after matches are played).';
   if (!st.length) { $('teamTable').innerHTML = '<tr><td class="l mute">No data yet. Scan a code, or load the sample event on the Data tab.</td></tr>'; return; }
-  const f1 = x => x.toFixed(1);
+  const f1 = x => x == null ? '<span class="mute">–</span>' : x.toFixed(1);
   $('teamTable').innerHTML = `<thead><tr><th>#</th>${TCOLS.map(([k, l]) => `<th data-sort="${k}" ${k === 'team' ? 'class="l"' : ''} aria-sort="${state.sort === k ? 'descending' : 'none'}">${l}${state.sort === k ? ' ▾' : ''}</th>`).join('')}</tr></thead><tbody>` +
-    st.map((t, i) => `<tr class="click" data-team="${t.team}"><td>${i + 1}</td><td class="l"><b>${t.team}</b></td><td>${t.n}</td><td><b>${f1(t.avg)}</b></td><td>${f1(t.auto)}</td><td>${f1(t.teleop)}</td><td>${f1(t.end)}</td><td>${t.best}</td><td>${Math.round(t.deep * 100)}%</td><td>${t.broke || ''}</td></tr>`).join('') + '</tbody>';
+    st.map((t, i) => `<tr class="click" data-team="${t.team}"><td>${i + 1}</td><td class="l"><b>${t.team}</b></td><td>${t.n}</td><td><b>${f1(t.avg)}</b></td><td>${f1(t.opr)}</td><td>${f1(t.auto)}</td><td>${f1(t.teleop)}</td><td>${f1(t.end)}</td><td>${t.best ?? ''}</td><td>${t.deep == null ? '' : Math.round(t.deep * 100) + '%'}</td><td>${t.broke || ''}</td></tr>`).join('') + '</tbody>';
 }
 $('teamTable').addEventListener('click', e => {
   const h = e.target.closest('[data-sort]'), row = e.target.closest('[data-team]');
@@ -937,7 +988,8 @@ function renderTeam() {
   const t = teamStats().find(x => x.team === state.team);
   $('teamHead').textContent = 'Team ' + state.team;
   if (!t) { $('teamFigs').innerHTML = ''; $('teamMatches').innerHTML = ''; return; }
-  $('teamFigs').innerHTML = [['Avg pts', t.avg.toFixed(1)], ['Auto', t.auto.toFixed(1)], ['Teleop', t.teleop.toFixed(1)], ['Endgame', t.end.toFixed(1)], ['Deep climb', Math.round(t.deep * 100) + '%'], ['Matches', t.n]]
+  if (!t.n) { $('teamFigs').innerHTML = `<div><span class="mute">OPR</span><b>${t.opr == null ? '–' : t.opr.toFixed(1)}</b></div>`; $('teamMatches').innerHTML = '<tr><td class="l mute">Not scouted yet.</td></tr>'; return; }
+  $('teamFigs').innerHTML = [['Avg pts', t.avg.toFixed(1)], ['OPR', t.opr == null ? '–' : t.opr.toFixed(1)], ['Auto', t.auto.toFixed(1)], ['Teleop', t.teleop.toFixed(1)], ['Endgame', t.end.toFixed(1)], ['Deep climb', Math.round(t.deep * 100) + '%'], ['Matches', t.n]]
     .map(([l, v]) => `<div><span class="mute">${l}</span><b>${v}</b></div>`).join('');
   $('teamMatches').innerHTML = `<thead><tr><th class="l">Match</th><th>Pts</th><th class="l">Scout</th>${F.map(f => `<th>${esc(colHead(f))}</th>`).join('')}<th class="l">Comment</th></tr></thead><tbody>` +
     rs.map(r => `<tr><td class="l"><span class="dot ${r.color}" style="display:inline-block"></span> ${r.match}</td><td><b>${score(r).total}</b></td><td class="l">${esc(r.scout)}${r.other ? ' <span class="tag" title="Also scouted by ' + esc(r.other) + '">2 scouts</span>' : ''}</td>${F.map(f => `<td>${cell(f, r)}</td>`).join('')}<td class="c">${esc(r.comment)}</td></tr>`).join('') + '</tbody>';
@@ -953,11 +1005,26 @@ $('matchTable').addEventListener('click', e => { const row = e.target.closest('[
 // export
 function csv() {
   const q = s => /[",\n]/.test(s) ? '"' + String(s).replace(/"/g, '""') + '"' : s;
-  const head = ['match','team','color','scout', ...F.map(f => f.id), 'auto_pts','teleop_pts','end_pts','total_pts','comment'];
+  const opr = calcOpr(), o1 = x => x == null ? '' : x.toFixed(1);
+  const head = ['match','team','color','scout', ...F.map(f => f.id), 'auto_pts','teleop_pts','end_pts','total_pts','team_opr','comment'];
   const rows = Object.values(hub).sort((a, b) => a.match - b.match || a.team - b.team).map(r => { const s = score(r);
-    return [r.match, r.team, r.color, r.scout, ...F.map(f => r.v[f.id]), s.auto, s.teleop, s.end, s.total, r.comment].map(x => q(String(x ?? ''))).join(','); });
+    return [r.match, r.team, r.color, r.scout, ...F.map(f => r.v[f.id]), s.auto, s.teleop, s.end, s.total, o1(opr[r.team]), r.comment].map(x => q(String(x ?? ''))).join(','); });
   return [head.join(','), ...rows].join('\n');
 }
+// one row per team: the Teams tab as a spreadsheet
+function teamCsv() {
+  const o1 = x => x == null ? '' : x.toFixed(1);
+  const st = teamStats().sort((a, b) => (b.avg ?? -1) - (a.avg ?? -1));
+  return ['team,matches,avg_pts,opr,auto,teleop,endgame,best,deep_climb_pct,broke',
+    ...st.map(t => [t.team, t.n, o1(t.avg), o1(t.opr), o1(t.auto), o1(t.teleop), o1(t.end), t.best ?? '', t.deep == null ? '' : Math.round(t.deep * 100), t.broke].join(','))].join('\n');
+}
+function copyText(text, what) { navigator.clipboard.writeText(text).then(() => toast(what + ' copied: paste into a spreadsheet'), () => toast('Copy was blocked here')); }
+function saveText(text, name) {
+  try { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([text], {type:'text/csv'})); a.download = name; a.click(); toast('If nothing downloaded, use Copy'); }
+  catch { toast('Download blocked here: use Copy'); }
+}
+$('teamCsvCopy').addEventListener('click', () => copyText(teamCsv(), 'Team summary'));
+$('teamCsvDl').addEventListener('click', () => saveText(teamCsv(), 'teams-' + GAME.id + '.csv'));
 $('csvCopy').addEventListener('click', async () => { try { await navigator.clipboard.writeText(csv()); toast('CSV copied: paste into a spreadsheet'); } catch { toast('Copy was blocked here'); } });
 $('csvDl').addEventListener('click', () => {
   try { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([csv()], {type:'text/csv'})); a.download = 'scouting-' + GAME.id + '.csv'; a.click(); toast('If nothing downloaded, use Copy CSV'); }
@@ -984,6 +1051,12 @@ $('demoHub').addEventListener('click', () => {
     skill[t] ??= .2 + Math.random() * .8;
     const r = fakeMatch(m, t, skill[t]); r.color = stnColor(i); r.scout = scouts[i]; hub[key(r)] = r;
   }));
+  if (!sched.hub || sched.hub.src === 'made-up sample data') { // never overwrite a real event's scores
+    const tot = (m, t) => { const r = hub[m + '-' + t]; return r ? score(r).total : 0; };
+    const rows = plan.map(([m, ...six]) => [m, ...six, ...[six.slice(0, 3), six.slice(3)].map(a => a.reduce((s, t) => s + tot(m, t), 0) + Math.round(Math.random() * 8))]);
+    sched.hub = {event:'sample', rows:rows.map(r => r.slice(0, 7)), scores:Object.fromEntries(rows.map(r => [r[0], [r[7], r[8]]])), src:'made-up sample data', at:Date.now()};
+    save(K_SCHED, sched);
+  }
   save(K_HUB, hub); state.tab = 'teams'; renderHub(); toast('Loaded a made-up event');
 });
 
