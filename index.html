@@ -2028,7 +2028,11 @@ function bakCardHtml(kind) {
   return `<h2>Backup</h2><p class="mute" style="margin-top:0">${hubK ? 'Everything on this hub lives in this browser. Clearing browser data, or a lost or broken tablet, loses it. A backup file also moves everything to a new hub.'
       : 'Saves every match and pre-scouted team on this phone to a file, in case the browser data is cleared or to move to another phone. Matches the hub has scanned are safe there too. The hub can load this file if the phone breaks before sending.'}</p>
     ${auto}<p style="margin:0 0 8px">${last ? `Last backup file saved <b>${when(last)}</b>.` : hubK && unbacked() ? '<span class="tag">No backup file saved from this hub yet</span>' : ''}</p>
-    <div class="row">${btns.join('')}</div>`;
+    <div class="row">${btns.join('')}</div>
+    <h3 style="margin-top:18px">New event</h3>
+    <p class="mute" style="margin:4px 0 8px">${hubK ? 'Clears the schedule, team list, matches, pre-scouting, tags and shifts so this hub starts fresh. It offers to save a backup file first: that file is the old event\'s archive. To bring it back, <b>Load backup file</b> and choose <b>Replace</b>. Scout names, our team number, the TBA key and settings stay.'
+      : 'Clears this phone\'s matches, pre-scouting, schedule and team list. Your name, station and settings stay. It offers to save a backup file first.'}</p>
+    <div class="row"><button data-bak="newev">Start a new event</button></div>`;
 }
 function renderBak() {
   document.querySelectorAll('.bak').forEach(el => el.innerHTML = bakCardHtml(el.dataset.kind));
@@ -2037,6 +2041,29 @@ function renderBak() {
   nag.classList.toggle('hide', !n || AUTO.state('hub') === 'on'); nag.textContent = `Not backed up: ${n} new record${n === 1 ? '' : 's'}`;
 }
 $('bakNag').addEventListener('click', () => { state.tab = 'data'; renderHub(); });
+/* Start a new event: an optional backup file first (the old event's archive, which Load backup file > Replace brings back),
+   then clear this device's event data. Auto-backup stops, so the old event's backup file isn't overwritten with the new one,
+   and the hub leaves its Google Sheet, which holds one event. */
+function newEvent(kind) {
+  const hubK = kind === 'hub', ev = hubK ? (sched.hub?.event || teamsDB.hub?.event || '') : (sched.phone?.event || teamsDB.phone?.event || '');
+  const nm = Object.keys(hubK ? hub : phone).length, np = Object.keys(hubK ? preHub : preP).length;
+  const unsent = hubK ? 0 : Object.values(phone).filter(r => !r.sent).length + Object.values(preP).filter(r => !r.sent).length;
+  const what = `${nm} match record${nm === 1 ? '' : 's'} and ${np} pre-scouted team${np === 1 ? '' : 's'}${ev ? ' from ' + ev : ''}`;
+  const clear = () => {
+    if (hubK) {
+      hub = {}; preHub = {}; picks = {}; sched.hub = null; teamsDB.hub = null; roster.shifts = []; settings.eventKey = ''; state.pv = null;
+      if (cloud.url) { cloud = {url:'', pw:'', auto:cloud.auto, sent:{}}; saveCloud(); cloudErr = ''; }
+      save(K_HUB, hub); save(K_PRE_H, preHub); save(K_PICK, picks); save(K_ROSTER, roster);
+    } else { phone = {}; preP = {}; sched.phone = null; teamsDB.phone = null; save(K_PHONE, phone); save(K_PRE_P, preP); }
+    save(K_SCHED, sched); save(K_TEAMS, teamsDB); save(K_SET, settings);
+    hubK ? (state.tab = 'event', renderHub(), renderCloud()) : show();
+    renderBak(); toast('Ready for a new event');
+  };
+  const go = withBackup => AUTO.stop(kind).catch(() => {}).then(() => { if (withBackup) saveBackup(kind); clear(); });
+  ask(`Start a new event on this ${hubK ? 'hub' : 'phone'}? This clears ${what}${unsent ? `, including ${unsent} not sent to the hub yet` : ''}.${hubK && cloud.url ? ' The hub also disconnects from its Google Sheet; connect a new sheet for the new event.' : ''}${AUTO.state(kind) === 'on' ? ' Auto-backup turns off so it keeps the old event; pick a new file for the new one.' : ''}`,
+    'Save backup, then start new', () => go(true),
+    'Start without a backup', () => ask(`Delete ${what} without saving a backup? This can't be undone.`, 'Delete and start new', () => go(false)));
+}
 let bakKind = 'hub';
 document.addEventListener('click', async e => {
   const b = e.target.closest('[data-bak]'); if (!b) return;
@@ -2047,6 +2074,7 @@ document.addEventListener('click', async e => {
     if (a === 'auto') await AUTO.choose(kind);
     if (a === 'resume') await AUTO.resume(kind);
     if (a === 'stop') await AUTO.stop(kind);
+    if (a === 'newev') newEvent(kind);
   } catch (err) { if (err.name !== 'AbortError') toast('Backup: ' + err.message); }
   renderBak();
 });
