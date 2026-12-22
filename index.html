@@ -1561,15 +1561,18 @@ async function tbaTeams(k, ev) {
   ts.forEach(t => info[t.team_number] = {school:t.school_name || '', city:t.city || '', state:t.state_prov || '', country:t.country || '', rookie:t.rookie_year || null, web:t.website || ''});
   return {list: ts.map(t => [t.team_number, t.nickname || '']).sort((a, b) => a[0] - b[0]), info};
 }
-// fill in names and details for teams the list has no details for yet (once the schedule is in, without changing who is on the list)
-let tbaInfoTried = 0;
-async function tbaFillTeamInfo(k, ev) {
-  const T = teamsDB.hub; if (!T || T.event !== ev || Date.now() - tbaInfoTried < 60 * 60000) return 0;
-  const need = T.list.filter(([t]) => !T.info?.[t]); if (!need.length) return 0;
-  tbaInfoTried = Date.now();
+/* fill in names and details for teams on the list that have none yet, without changing who is on the list.
+   Details belong to a team, not an event, so they're kept even if the list came from a pasted page.
+   After a successful read it waits an hour before asking again (teams TBA doesn't know stay without details). */
+let tbaInfoDone = 0;
+async function tbaFillTeamInfo(k, ev, force) {
+  if (!k || !ev || (!force && (!teamsDB.hub || Date.now() - tbaInfoDone < 60 * 60000))) return 0;
+  const need = (teamsDB.hub?.list || []).filter(([t]) => !teamsDB.hub.info?.[t]); if (!need.length && !force) return 0;
   const {list, info} = await tbaTeams(k, ev), nm = Object.fromEntries(list);
+  tbaInfoDone = Date.now();
+  const T = teamsDB.hub ||= {event: ev, list, src: 'The Blue Alliance', at: Date.now(), info: {}}; // no list yet: TBA's becomes it
   T.info = {...(T.info || {}), ...info}; T.list = T.list.map(([t, n]) => [t, n || nm[t] || '']);
-  save(K_TEAMS, teamsDB); return need.filter(([t]) => info[t]).length;
+  save(K_TEAMS, teamsDB); return Object.keys(info).length;
 }
 const tbaNetMsg = 'Could not reach The Blue Alliance. Check the internet connection. (The claude.ai preview blocks outside sites; this works when the app is hosted as its own site.)';
 $('tbaBtn').addEventListener('click', async () => {
@@ -1582,7 +1585,7 @@ $('tbaBtn').addEventListener('click', async () => {
     if (!rows.length) throw new Error(`TBA has no qualification schedule for ${ev} yet. It usually appears the evening before quals start.`);
     setSched(ev, rows, 'The Blue Alliance');
     if (ranks) { sched.hub.ranks = ranks; save(K_SCHED, sched); msg.textContent += ` Official rankings for ${Object.keys(ranks).length} teams.`; }
-    tbaInfoTried = 0; try { const n = await tbaFillTeamInfo(k, ev); if (n) msg.textContent += ` Team details (school, city) for ${n} teams.`; } catch {}
+    try { const n = await tbaFillTeamInfo(k, ev, true); if (n) msg.textContent += ` Team details (school, city) for ${n} teams.`; } catch {}
     tbaAuto.last = Date.now(); tbaAuto.err = ''; renderTbaAuto();
   } catch (e) {
     msg.textContent = e instanceof TypeError ? tbaNetMsg + ' Use the copy-and-paste steps below instead.' : e.message;
@@ -1608,8 +1611,11 @@ async function tbaTick(now) {
   const k = settings.tbaKey, ev = tbaEvent();
   if (settings.tbaAuto === false || !k || !ev || tbaAuto.busy || state.mode !== 'hub') return;
   if (!now && (document.hidden || navigator.onLine === false || Date.now() - tbaAuto.last < TBA_EVERY * 60000)) return;
-  if (sched.hub && sched.hub.event !== ev) return; // a schedule for something else (the sample) is left alone
   tbaAuto.busy = true;
+  if (sched.hub && sched.hub.event !== ev) { // a schedule for something else (the sample, a pasted page) is left alone; team details are still fine
+    try { if (await tbaFillTeamInfo(k, ev)) tbaAuto.note = 'team details added'; tbaAuto.err = ''; } catch (e) { tbaAuto.err = e instanceof TypeError ? 'no internet, or TBA could not be reached.' : e.message; }
+    tbaAuto.last = Date.now(); tbaAuto.busy = false; renderTbaAuto(); return;
+  }
   try {
     const {rows, ranks} = await tbaRead(k, ev); tbaAuto.err = ''; tbaAuto.note = '';
     if (!rows.length) tbaAuto.note = 'no schedule posted yet';
@@ -1782,6 +1788,13 @@ $('teamTagSeg').addEventListener('click', e => { const b = e.target.closest('but
 $('teamPicked').addEventListener('change', e => setPick(state.team, {picked: e.target.checked}));
 $('teamNote').addEventListener('input', e => setPick(state.team, {note: e.target.value}));
 $('dropWorst').addEventListener('change', e => { settings.dropWorst = e.target.checked; save(K_SET, settings); renderTeams(); });
+document.addEventListener('click', async e => {
+  if (e.target.id !== 'teamInfoGet') return;
+  const b = e.target; b.disabled = true; b.textContent = 'Loading…';
+  try { const n = await tbaFillTeamInfo(settings.tbaKey, tbaEvent(), true); renderTeam(); renderTeamList?.();
+    if (!teamsDB.hub?.info?.[state.team]) toast(n ? `Got details for ${n} teams, but TBA has none for ${state.team} at ${tbaEvent()}` : `TBA has no details for team ${state.team} at ${tbaEvent()}`); else toast(`Team details for ${n} teams`); }
+  catch (err) { b.disabled = false; b.textContent = 'Get school and city from TBA'; toast(err instanceof TypeError ? 'Could not reach The Blue Alliance' : err.message); }
+});
 $('teamBack').addEventListener('click', () => { state.tab = 'teams'; renderHub(); });
 
 const faceTxt = x => FACES.filter((_, i) => x >> i & 1).map(n => n.split(' ').map(w => w[0].toUpperCase()).join('')).join(' ');
@@ -1801,7 +1814,9 @@ function renderTeam() {
   { const i = teamsDB.hub?.info?.[state.team] || {}, place = [i.city, i.state, i.country].filter(Boolean).join(', '), web = /^https?:\/\//i.test(i.web || '') ? i.web : '';
     $('teamInfo').innerHTML = [i.school && esc(i.school), place && esc(place), i.rookie && 'Rookie year ' + i.rookie,
       web && `<a href="${esc(web)}" target="_blank" rel="noopener">Website</a>`,
-      `<a href="https://www.thebluealliance.com/team/${state.team}" target="_blank" rel="noopener">TBA page</a>`].filter(Boolean).join(' · '); }
+      `<a href="https://www.thebluealliance.com/team/${state.team}" target="_blank" rel="noopener">TBA page</a>`].filter(Boolean).join(' · ') +
+      (i.school || i.city ? '' : settings.tbaKey && tbaEvent() ? ' · <button id="teamInfoGet" style="min-height:32px;padding:0 10px">Get school and city from TBA</button>'
+        : ' · <span>No school or city yet: they come from TBA on a hub with a read key (Event tab), then reach other hubs by cloud sync.</span>'); }
   const pp = pickOf(state.team);
   $('teamTagSeg').innerHTML = TAGS.map(([v, l]) => `<button data-v="${v}" aria-pressed="${(pp.tag || '') === v}">${l}</button>`).join('');
   $('teamPicked').checked = !!pp.picked;
