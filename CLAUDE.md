@@ -69,6 +69,7 @@ Everything lives in the browser's localStorage. Keys:
 - Robot photos: IndexedDB database `scout-photos`, store `p`, keys `hub|<team>.<id>` or `phone|<team>.<id>`, values `{team, id, ts, by, data (JPEG data URL), got?}`. Kept in IndexedDB because localStorage holds only about 5 MB. The `PH` object in the **robot photos** section loads them all into memory at startup so backup files can include them. They travel only in backup files (`photos` array), never in QR codes or cloud sync.
 - `scout.teams.hub.info`: team details from TBA keyed by team number, `{school, city, state, country, rookie, web}` (`tbaTeams` / `tbaFillTeamInfo`). Part of the team list, so backups and cloud sync carry it.
 - `scout.eventinfo`: the event from TBA `{key, name, short, start, end, venue, city, state, country, week, type, web, at, got}` (`tbaEventInfo`, shown by `renderHubEvent`). Synced through the sheet's Event tab as a third item next to the schedule and team list (`META` in the cloud sync section), and kept in hub backups.
+- `scout.schedule.hub.ranks`: from TBA rankings, `{team: [rank, ranking score, wins, losses, ties]}`. Numbers from TBA get the CSS class `tba` (purple tint, `--tba`) everywhere they are shown; keep that when adding columns.
 - `scout.schedule` `{hub, phone}`, `scout.teams` `{hub, phone}`, `scout.picks`, `scout.roster`, `scout.settings`, `scout.cloud` (hub only: sheet link and password).
 
 Uninstalling the app does not clear this data; the browser keeps it per site. The **Start a new event** button does.

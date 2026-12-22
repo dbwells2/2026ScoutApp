@@ -105,7 +105,12 @@ pre,.scroll{overflow-x:auto}
 .qrbox{background:#fff;border-radius:14px;padding:10px;width:min(100%,72vh,560px);margin:0 auto}
 .qrbox svg{display:block;width:100%;height:auto}
 .figs{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:10px;margin:8px 0 14px}
-.figs div{background:var(--bg);border-radius:10px;padding:8px 12px}.figs b{display:block;font:700 34px/1.1 "Barlow Condensed"}
+.figs div{background:var(--bg);border-radius:10px;padding:8px 12px}
+/* numbers that come from TBA's official results get this tint; plain = from our scouting */
+:root{--tba:light-dark(#ece6f7,#241d33);--tbaInk:light-dark(#5b3f99,#c3b0ec)}
+td.tba,th.tba{background:var(--tba)}th.tba{color:var(--tbaInk)}.figs div.tba{background:var(--tba)}.figs div.tba .mute{color:var(--tbaInk)}
+.srckey{display:flex;flex-wrap:wrap;gap:4px 16px;font-size:14px;color:var(--mute);margin:4px 0 8px}.srckey i{display:inline-block;width:14px;height:14px;border-radius:3px;vertical-align:-2px;margin-right:5px;border:1px solid var(--line,#ccc)}
+.srckey i.tba{background:var(--tba);border-color:transparent}.srckey i.us{background:var(--bg);border-color:var(--mute)}.figs b{display:block;font:700 34px/1.1 "Barlow Condensed"}
 video{width:100%;max-height:50vh;border-radius:12px;background:#000}
 .log{font-size:14px;max-height:200px;overflow:auto}
 .pills.stn button[aria-pressed=true][data-c=R]{background:var(--red);border-color:var(--red);color:#fff}
@@ -388,7 +393,8 @@ dl.pre{display:grid;grid-template-columns:max-content 1fr;gap:4px 14px;margin:0 
         <h2 style="margin:0">Team rankings</h2>
         <label class="chk" style="font-size:16px"><input type="checkbox" id="dropWorst"> Drop each team's worst match</label>
       </div>
-      <p class="mute" style="margin-bottom:2px">Tap a column to sort. Tap a team for its match-by-match page. <b>Avg pts</b> is from your scouting; <b>OPR</b> is calculated from official alliance scores.</p>
+      <p class="mute" style="margin-bottom:2px">Tap a column to sort. Tap a team for its match-by-match page.</p>
+      <div class="srckey"><span><i class="tba"></i>Official, from TBA: rank, ranking score, win-loss-tie, and OPR (calculated from official scores)</span><span><i class="us"></i>From our scouting</span></div>
       <p class="mute" id="oprNote" style="margin-top:0"></p>
       <div class="tagbar">
         <span class="mute">Show</span><div class="pills" id="tagFilter"></div>
@@ -408,6 +414,7 @@ dl.pre{display:grid;grid-template-columns:max-content 1fr;gap:4px 14px;margin:0 
         <label class="chk" style="font-size:16px;min-height:0"><input type="checkbox" id="teamPicked"> Picked</label></div>
       <label for="teamNote">Notes for the pick list</label>
       <textarea id="teamNote" placeholder="e.g. strong L4, slow climb, good defender" style="min-height:60px"></textarea>
+      <div class="srckey"><span><i class="tba"></i>Official, from TBA: rank, ranking score, win-loss-tie, and OPR (calculated from official scores)</span><span><i class="us"></i>From our scouting</span></div>
       <div class="figs" id="teamFigs"></div>
       <div id="teamChart"></div>
       <div class="scroll"><table id="teamMatches"></table></div>
@@ -426,6 +433,7 @@ dl.pre{display:grid;grid-template-columns:max-content 1fr;gap:4px 14px;margin:0 
         <div class="row" style="gap:6px"><label for="ourTeam" class="mute">Our team</label><input id="ourTeam" inputmode="numeric" autocomplete="off" style="width:6em"></div></div>
       <div class="row" style="margin-top:8px"><button id="pvPrev" aria-label="Previous match">&larr;</button><input id="pvMatch" aria-label="Match number" inputmode="numeric" autocomplete="off" style="width:6em" placeholder="Match"><button id="pvNext" aria-label="Next match">&rarr;</button>
         <div class="pills" id="ourMatches"></div></div>
+      <div class="srckey" style="margin-top:10px"><span><i class="tba"></i>Official, from TBA: rank, ranking score, win-loss-tie, and OPR (calculated from official scores)</span><span><i class="us"></i>From our scouting</span></div>
       <div id="pvBody"></div>
     </div>
     <div class="card">
@@ -433,6 +441,7 @@ dl.pre{display:grid;grid-template-columns:max-content 1fr;gap:4px 14px;margin:0 
       <label for="cmpTeams">Team numbers, separated by spaces</label>
       <input id="cmpTeams" autocomplete="off" inputmode="numeric" placeholder="e.g. 254 1678 118">
       <p class="mute" style="margin:4px 0 0">The best value in each row is in bold. Tap a team number for its page.</p>
+      <div class="srckey"><span><i class="tba"></i>Official, from TBA: rank, ranking score, win-loss-tie, and OPR (calculated from official scores)</span><span><i class="us"></i>From our scouting</span></div>
       <div class="scroll" style="margin-top:10px"><table id="cmpTable"></table></div>
     </div>
   </div>
@@ -1569,7 +1578,7 @@ async function tbaRead(k, ev) {
   let ranks = null;
   try {
     const rr = await fetch(`https://www.thebluealliance.com/api/v3/event/${ev}/rankings`, {headers:{'X-TBA-Auth-Key':k}}), j = rr.ok ? await rr.json() : null;
-    if (j?.rankings?.length) ranks = Object.fromEntries(j.rankings.map(x => [teamNo(x.team_key), [x.rank, x.sort_orders?.[0] ?? null]]));
+    if (j?.rankings?.length) ranks = Object.fromEntries(j.rankings.map(x => [teamNo(x.team_key), [x.rank, x.sort_orders?.[0] ?? null, x.record?.wins ?? null, x.record?.losses ?? null, x.record?.ties ?? null]]));
   } catch {}
   return {rows, ranks};
 }
@@ -1758,7 +1767,8 @@ function teamStats() {
   if (teamsDB.hub && (!sched.hub || teamsDB.hub.event === sched.hub.event)) teamsDB.hub.list.forEach(([t]) => by[t] ||= []); // and the event's team list
   const ravg = (rs, id) => { const v = rs.map(r => r.v[id] | 0).filter(x => x > 0); return v.length ? v.reduce((a, b) => a + b, 0) / v.length : null; };
   return Object.entries(by).map(([team, rs]) => {
-    const base = {team:+team, n:rs.length, opr:opr[team] ?? null, rank:rk[team]?.[0] ?? null, rscore:rk[team]?.[1] ?? null,
+    const base = {team:+team, n:rs.length, opr:opr[team] ?? null, rank:rk[team]?.[0] ?? null, rscore:rk[team]?.[1] ?? null, win:rk[team]?.[2] ?? null, loss:rk[team]?.[3] ?? null, tie:rk[team]?.[4] ?? null,
+      wlt:rk[team]?.[2] == null ? null : rk[team][2] * 1000 - rk[team][3] * 10 + rk[team][4],
       ns:rs.filter(r => r.v.noshow).length, broke:rs.filter(r => r.v.aBroke || r.v.tBroke).length, pre:!!preHub[team]};
     let list = rs.filter(r => !r.v.noshow).map(r => ({r, s:score(r)}));
     if (!list.length) return {...base, avg:null, auto:null, teleop:null, end:null, deep:null, best:null, drv:null, def:null, fouls:null};
@@ -1783,7 +1793,11 @@ function setPick(t, ch) {
   save(K_PICK, picks);
 }
 const TAG_ORDER = {'1':0, '2':1, '':2, 'x':3};
-const TCOLS = [['team','Team'],['tag','Tag'],['picked','Picked'],['rank','Rank'],['n','Matches'],['avg','Avg pts'],['opr','OPR'],['auto','Auto'],['teleop','Teleop'],['end','Endgame'],['best','Best'],['deep','Deep climb'],['drv','Driver'],['def','Defense'],['broke','Broke'],['ns','No show']];
+const TCOL_TIP = {rank:'Official qualification rank (TBA)', rscore:'Ranking score: average ranking points per match (TBA)', wlt:'Wins, losses and ties in qualification matches (TBA)',
+  opr:'Calculated by this app from official alliance scores (TBA)', avg:'Average points from our scouting'};
+const wltTxt = t => t.win == null ? '' : `${t.win}-${t.loss}-${t.tie}`, f2 = x => x == null ? '' : (+x).toFixed(2);
+const TBA_COLS = ['rank', 'rscore', 'wlt', 'opr'];
+const TCOLS = [['team','Team'],['tag','Tag'],['picked','Picked'],['rank','Rank'],['rscore','Rank score'],['wlt','W-L-T'],['opr','OPR'],['n','Matches'],['avg','Avg pts'],['auto','Auto'],['teleop','Teleop'],['end','Endgame'],['best','Best'],['deep','Deep climb'],['drv','Driver'],['def','Defense'],['broke','Broke'],['ns','No show']];
 function renderTeams() {
   const f = settings.tagFilter || 'all';
   $('tagFilter').innerHTML = [['all', 'All'], ['1', '1st pick'], ['2', '2nd pick'], ['none', 'Untagged'], ['x', 'Avoid']]
@@ -1800,10 +1814,10 @@ function renderTeams() {
   $('oprNote').textContent = nm ? `OPR from ${nm} played matches on the loaded schedule. It settles down after each team has played 5 or more.` : 'OPR appears once the schedule is loaded with scores (Event tab: load again after matches are played).';
   if (!st.length) { $('teamTable').innerHTML = `<tr><td class="l mute">${Object.keys(hub).length || oprMatches() ? 'No teams match this filter.' : 'No data yet. Scan a code, or load the sample event on the Data tab.'}</td></tr>`; return; }
   const f1 = x => x == null ? '<span class="mute">–</span>' : x.toFixed(1);
-  $('teamTable').innerHTML = `<thead><tr><th>#</th>${TCOLS.map(([k, l]) => `<th data-sort="${k}" ${k === 'team' ? 'class="l"' : ''} aria-sort="${state.sort === k ? 'descending' : 'none'}">${l}${state.sort === k ? ' ▾' : ''}</th>`).join('')}</tr></thead><tbody>` +
+  $('teamTable').innerHTML = `<thead><tr><th>#</th>${TCOLS.map(([k, l]) => `<th data-sort="${k}" class="${k === 'team' ? 'l' : TBA_COLS.includes(k) ? 'tba' : ''}"${TCOL_TIP[k] ? ` title="${TCOL_TIP[k]}"` : ''} aria-sort="${state.sort === k ? 'descending' : 'none'}">${l}${state.sort === k ? ' ▾' : ''}</th>`).join('')}</tr></thead><tbody>` +
     st.map((t, i) => { const p = pickOf(t.team); return `<tr class="click${p.picked ? ' picked' : ''}" data-team="${t.team}"><td>${i + 1}</td><td class="l"><b>${t.team}</b>${hubName(t.team) ? ` <span class="nm">${esc(hubName(t.team))}</span>` : ''}${t.pre ? ' <span class="tag ok" title="Pre-scouted">P</span>' : ''}${p.note ? ` <span class="mute" title="${esc(p.note)}">✎</span>` : ''}</td>` +
       `<td class="keep"><button class="pk" data-pk="${t.team}" data-v="${p.tag || ''}" aria-label="Tag for team ${t.team}: ${tagName(p.tag || '')}">${p.tag ? tagName(p.tag) : '+ tag'}</button></td>` +
-      `<td class="keep"><input type="checkbox" data-picked="${t.team}" ${p.picked ? 'checked' : ''} aria-label="Team ${t.team} picked"></td><td>${t.rank ?? ''}</td><td>${t.n}</td><td><b>${f1(t.avg)}</b></td><td>${f1(t.opr)}</td><td>${f1(t.auto)}</td><td>${f1(t.teleop)}</td><td>${f1(t.end)}</td><td>${t.best ?? ''}</td><td>${t.deep == null ? '' : Math.round(t.deep * 100) + '%'}</td><td>${t.drv == null ? '' : t.drv.toFixed(1)}</td><td>${t.def == null ? '' : t.def.toFixed(1)}</td><td>${t.broke || ''}</td><td>${t.ns || ''}</td></tr>`; }).join('') + '</tbody>';
+      `<td class="keep"><input type="checkbox" data-picked="${t.team}" ${p.picked ? 'checked' : ''} aria-label="Team ${t.team} picked"></td><td class="tba">${t.rank ?? ''}</td><td class="tba">${f2(t.rscore)}</td><td class="tba">${wltTxt(t)}</td><td class="tba">${f1(t.opr)}</td><td>${t.n}</td><td><b>${f1(t.avg)}</b></td><td>${f1(t.auto)}</td><td>${f1(t.teleop)}</td><td>${f1(t.end)}</td><td>${t.best ?? ''}</td><td>${t.deep == null ? '' : Math.round(t.deep * 100) + '%'}</td><td>${t.drv == null ? '' : t.drv.toFixed(1)}</td><td>${t.def == null ? '' : t.def.toFixed(1)}</td><td>${t.broke || ''}</td><td>${t.ns || ''}</td></tr>`; }).join('') + '</tbody>';
 }
 $('teamTable').addEventListener('click', e => {
   const pk = e.target.closest('[data-pk]'), pc = e.target.closest('[data-picked]');
@@ -1841,6 +1855,7 @@ function cell(f, r) {
   return x || ''; // counters and ratings (0 = blank)
 }
 function colHead(f) { return f.type === 'counter' && (f.period === 'auto' || f.period === 'teleop') ? (f.period === 'auto' ? 'A ' : 'T ') + f.label : f.label.replace(/ \(.*/, ''); }
+const teamTbaFigs = t => [['Rank', t.rank ?? '–'], ['Rank score', t.rscore == null ? '–' : (+t.rscore).toFixed(2)], ['W-L-T', wltTxt(t) || '–'], ['OPR', t.opr == null ? '–' : t.opr.toFixed(1)]];
 function renderTeam() {
   const rs = Object.values(hub).filter(r => r.team === state.team).sort((a, b) => a.match - b.match);
   const t = teamStats().find(x => x.team === state.team);
@@ -1858,8 +1873,8 @@ function renderTeam() {
   renderTeamPre();
   $('teamChart').innerHTML = trendSvg(rs);
   const f1 = x => x == null ? '–' : x.toFixed(1);
-  if (!t || !t.n) { $('teamFigs').innerHTML = t ? [['Rank', t.rank ?? '–'], ['OPR', f1(t.opr)]].map(([l, v]) => `<div><span class="mute">${l}</span><b>${v}</b></div>`).join('') : ''; $('teamMatches').innerHTML = '<tr><td class="l mute">Not scouted in a match yet.</td></tr>'; return; }
-  $('teamFigs').innerHTML = [['Avg pts', f1(t.avg)], ['OPR', f1(t.opr)], ['Rank', t.rank ?? '–'], ['Auto', f1(t.auto)], ['Teleop', f1(t.teleop)], ['Endgame', f1(t.end)], ['Deep climb', t.deep == null ? '–' : Math.round(t.deep * 100) + '%'],
+  if (!t || !t.n) { $('teamFigs').innerHTML = t ? teamTbaFigs(t).map(([l, v]) => `<div class="tba"><span class="mute">${l}</span><b>${v}</b></div>`).join('') : ''; $('teamMatches').innerHTML = '<tr><td class="l mute">Not scouted in a match yet.</td></tr>'; return; }
+  $('teamFigs').innerHTML = teamTbaFigs(t).map(([l, v]) => `<div class="tba"><span class="mute">${l}</span><b>${v}</b></div>`).join('') + [['Avg pts', f1(t.avg)], ['Auto', f1(t.auto)], ['Teleop', f1(t.teleop)], ['Endgame', f1(t.end)], ['Deep climb', t.deep == null ? '–' : Math.round(t.deep * 100) + '%'],
     ['Driver', f1(t.drv)], ['Defense', f1(t.def)], ['Fouls / match', f1(t.fouls)], ['Matches', t.n], ...(t.ns ? [['No shows', t.ns]] : [])]
     .map(([l, v]) => `<div><span class="mute">${l}</span><b>${v}</b></div>`).join('');
   $('teamMatches').innerHTML = `<thead><tr><th class="l">Match</th><th>Pts</th><th class="l">Scout</th>${F.map(f => `<th>${esc(colHead(f))}</th>`).join('')}<th class="l">Comment</th></tr></thead><tbody>` +
@@ -2092,9 +2107,9 @@ function renderPlan() {
     $('pvBody').innerHTML = [0, 1].map(a => {
       const teams = row.slice(1 + 3 * a, 4 + 3 * a), ts = teams.map(t => st[t] || {team:t, n:0});
       const sum = k => ts.reduce((x, t) => x + (t[k] ?? 0), 0), have = k => ts.filter(t => t[k] != null).length;
-      return `<div class="al ${a ? 'B' : ''}"><h3>${a ? 'Blue' : 'Red'} alliance <span>Predicted <b>${sum('avg').toFixed(0)}</b> from scouting${have('avg') < 3 ? ` (${have('avg')} of 3 scouted)` : ''} · <b>${sum('opr').toFixed(0)}</b> from OPR</span>${sc ? `<span>Final score <b>${sc[a]}</b></span>` : ''}</h3>
-        <div class="scroll"><table class="stack"><thead><tr><th class="l">Team</th><th>Rank</th><th>Matches</th><th>Avg pts</th><th>OPR</th><th>Auto</th><th>Teleop</th><th>Endgame</th><th>Deep climb</th><th>Driver</th><th>Defense</th><th title="Broke / no show">Broke / NS</th><th class="l">Pick list</th><th class="l">Pre-scouting and notes</th></tr></thead><tbody>` +
-        ts.map(t => { const p = pickOf(t.team); return `<tr class="click" data-team="${t.team}"><td class="l"><b>${t.team}</b>${t.team === our ? ' ★' : ''}${hubName(t.team) ? ` <span class="nm">${esc(hubName(t.team))}</span>` : ''}</td><td>${t.rank ?? ''}</td><td>${t.n}</td><td><b>${f1(t.avg)}</b></td><td>${f1(t.opr)}</td><td>${f1(t.auto)}</td><td>${f1(t.teleop)}</td><td>${f1(t.end)}</td><td>${t.deep == null ? '' : Math.round(t.deep * 100) + '%'}</td><td>${t.drv == null ? '' : t.drv.toFixed(1)}</td><td>${t.def == null ? '' : t.def.toFixed(1)}</td><td>${(t.broke || 0) + (t.ns || 0) ? `${t.broke || 0} / ${t.ns || 0}` : ''}</td><td class="l">${p.tag ? tagName(p.tag) : ''}</td><td class="c">${esc([preShort(t.team), p.note].filter(Boolean).join(' — '))}</td></tr>`; }).join('') + '</tbody></table></div></div>';
+      return `<div class="al ${a ? 'B' : ''}"><h3>${a ? 'Blue' : 'Red'} alliance <span>Predicted <b>${sum('avg').toFixed(0)}</b> from our scouting${have('avg') < 3 ? ` (${have('avg')} of 3 scouted)` : ''} · <b>${sum('opr').toFixed(0)}</b> from OPR (official scores)</span>${sc ? `<span>Final score <b>${sc[a]}</b></span>` : ''}</h3>
+        <div class="scroll"><table class="stack"><thead><tr><th class="l">Team</th><th class="tba">Rank</th><th class="tba" title="Ranking score">RS</th><th class="tba">W-L-T</th><th class="tba">OPR</th><th>Matches</th><th>Avg pts</th><th>Auto</th><th>Teleop</th><th>Endgame</th><th>Deep climb</th><th>Driver</th><th>Defense</th><th title="Broke / no show">Broke / NS</th><th class="l">Pick list</th><th class="l">Pre-scouting and notes</th></tr></thead><tbody>` +
+        ts.map(t => { const p = pickOf(t.team); return `<tr class="click" data-team="${t.team}"><td class="l"><b>${t.team}</b>${t.team === our ? ' ★' : ''}${hubName(t.team) ? ` <span class="nm">${esc(hubName(t.team))}</span>` : ''}</td><td class="tba">${t.rank ?? ''}</td><td class="tba">${f2(t.rscore)}</td><td class="tba">${wltTxt(t)}</td><td class="tba">${f1(t.opr)}</td><td>${t.n}</td><td><b>${f1(t.avg)}</b></td><td>${f1(t.auto)}</td><td>${f1(t.teleop)}</td><td>${f1(t.end)}</td><td>${t.deep == null ? '' : Math.round(t.deep * 100) + '%'}</td><td>${t.drv == null ? '' : t.drv.toFixed(1)}</td><td>${t.def == null ? '' : t.def.toFixed(1)}</td><td>${(t.broke || 0) + (t.ns || 0) ? `${t.broke || 0} / ${t.ns || 0}` : ''}</td><td class="l">${p.tag ? tagName(p.tag) : ''}</td><td class="c">${esc([preShort(t.team), p.note].filter(Boolean).join(' — '))}</td></tr>`; }).join('') + '</tbody></table></div></div>';
     }).join('');
   }
   renderCompare();
@@ -2112,11 +2127,11 @@ function renderCompare() {
   const teams = [...new Set((settings.cmp || '').match(/\d+/g) || [])].map(Number).slice(0, 8);
   if (!teams.length) { $('cmpTable').innerHTML = ''; return; }
   const st = Object.fromEntries(teamStats().map(t => [t.team, t])), ts = teams.map(t => st[t] || {team:t, n:0});
-  const num = (label, k, dec = 1, low = false, fmt) => { const v = ts.map(t => t[k] ?? null), ok = v.filter(x => x != null), b0 = ok.length > 1 ? (low ? Math.min : Math.max)(...ok) : null, best = ok.some(x => x !== b0) ? b0 : null; // no bold when all equal
-    return `<tr><td class="l">${label}</td>${v.map(x => `<td class="l${x != null && x === best ? ' best' : ''}">${x == null ? '<span class="mute">–</span>' : fmt ? fmt(x) : (+x).toFixed(dec)}</td>`).join('')}</tr>`; };
+  const num = (label, k, dec = 1, low = false, fmt, cls = '') => { const v = ts.map(t => t[k] ?? null), ok = v.filter(x => x != null), b0 = ok.length > 1 ? (low ? Math.min : Math.max)(...ok) : null, best = ok.some(x => x !== b0) ? b0 : null; // no bold when all equal
+    return `<tr${cls ? ` class="${cls}"` : ''}><td class="l ${cls}">${label}</td>${v.map(x => `<td class="l ${cls}${x != null && x === best ? ' best' : ''}">${x == null ? '<span class="mute">–</span>' : fmt ? fmt(x) : (+x).toFixed(dec)}</td>`).join('')}</tr>`; };
   const txt = (label, f) => `<tr><td class="l">${label}</td>${ts.map(t => `<td class="c">${esc(f(t) || '')}</td>`).join('')}</tr>`;
   $('cmpTable').innerHTML = `<thead><tr><th class="l"></th>${ts.map(t => `<th class="l"><a href="#" data-goteam="${t.team}">${t.team}</a>${hubName(t.team) ? `<br><span class="nm" style="font-weight:400">${esc(hubName(t.team))}</span>` : ''}</th>`).join('')}</tr></thead><tbody>` +
-    num('Rank', 'rank', 0, true) + num('Matches scouted', 'n', 0) + num('Avg pts', 'avg') + num('OPR', 'opr') + num('Auto', 'auto') + num('Teleop', 'teleop') + num('Endgame', 'end') + num('Best match', 'best', 0) +
+    num('Rank', 'rank', 0, true, null, 'tba') + num('Ranking score', 'rscore', 2, false, null, 'tba') + `<tr class="tba"><td class="l tba">W-L-T</td>${ts.map(t => `<td class="l tba">${wltTxt(t) || '<span class="mute">–</span>'}</td>`).join('')}</tr>` + num('OPR', 'opr', 1, false, null, 'tba') + num('Matches scouted', 'n', 0) + num('Avg pts', 'avg') + num('Auto', 'auto') + num('Teleop', 'teleop') + num('Endgame', 'end') + num('Best match', 'best', 0) +
     num('Deep climb', 'deep', 0, false, x => Math.round(x * 100) + '%') + num('Driver (1–5)', 'drv') + num('Defense (1–5)', 'def') + num('Fouls / match', 'fouls', 1, true) + num('Broke', 'broke', 0, true) + num('No shows', 'ns', 0, true) +
     txt('Pick list', t => { const p = pickOf(t.team); return [p.tag ? tagName(p.tag) : '', p.picked ? 'picked' : ''].filter(Boolean).join(', '); }) + txt('Notes', t => pickOf(t.team).note) +
     P.map(f => txt(esc(f.label.replace(/ \(.*/, '')), t => preHub[t.team] ? preTxt(f, preHub[t.team].v[f.id]) : '')).join('') + '</tbody>';
@@ -2147,9 +2162,9 @@ function teamCsv() {
   const o1 = x => x == null ? '' : x.toFixed(1);
   const st = teamStats().sort((a, b) => (b.avg ?? -1) - (a.avg ?? -1));
   const q = s => /[",\n]/.test(s) ? '"' + String(s).replace(/"/g, '""') + '"' : s;
-  return ['team,tag,picked,rank,matches,avg_pts,opr,auto,teleop,endgame,best,deep_climb_pct,driver,defense,fouls_per_match,broke,no_show,pre_scouted,note',
+  return ['team,tag,picked,rank,ranking_score,wins,losses,ties,matches,avg_pts,opr,auto,teleop,endgame,best,deep_climb_pct,driver,defense,fouls_per_match,broke,no_show,pre_scouted,note',
     ...st.map(t => { const p = pickOf(t.team);
-      return [t.team, p.tag ? tagName(p.tag) : '', p.picked ? 'yes' : '', t.rank ?? '', t.n, o1(t.avg), o1(t.opr), o1(t.auto), o1(t.teleop), o1(t.end), t.best ?? '', t.deep == null ? '' : Math.round(t.deep * 100),
+      return [t.team, p.tag ? tagName(p.tag) : '', p.picked ? 'yes' : '', t.rank ?? '', t.rscore ?? '', t.win ?? '', t.loss ?? '', t.tie ?? '', t.n, o1(t.avg), o1(t.opr), o1(t.auto), o1(t.teleop), o1(t.end), t.best ?? '', t.deep == null ? '' : Math.round(t.deep * 100),
         o1(t.drv), o1(t.def), o1(t.fouls), t.broke, t.ns, t.pre ? 'yes' : '', q(p.note || '')].join(','); })].join('\n');
 }
 function copyText(text, what) { navigator.clipboard.writeText(text).then(() => toast(what + ' copied: paste into a spreadsheet'), () => toast('Copy was blocked here')); }
