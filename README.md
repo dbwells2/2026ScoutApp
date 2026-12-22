@@ -6,6 +6,10 @@ A match-scouting web app for FRC. Scouts use phones (team or their own, Android 
 - Phones: `https://dbwells2.github.io/2026ScoutApp/#scout`, then Add to Home Screen
 - Hub: `https://dbwells2.github.io/2026ScoutApp/#hub` (its **Join** tab shows a QR code of the phone link)
 
+<img src="app-qr.svg" alt="QR code that opens the scouting app on a phone" width="220">
+
+Scan with a phone's camera to open the scouting app.
+
 Installs as an app (Chrome: ⋮ → Install app; Safari: Share → Add to Home Screen) and opens with no internet after the first visit.
 
 ## Files
