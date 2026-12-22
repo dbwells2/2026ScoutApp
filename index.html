@@ -336,7 +336,8 @@ dl.pre{display:grid;grid-template-columns:max-content 1fr;gap:4px 14px;margin:0 
         <p class="mute" style="margin-top:0">A USB or Bluetooth QR scanner types its codes here, one code or a whole batch from its memory. You can also paste the text from a phone's "Show the text" box.</p>
         <textarea id="pasteBox" placeholder="SCOUT1|... or PRE1|..." spellcheck="false" autocomplete="off"></textarea>
         <div class="row" style="margin-top:8px"><button class="go" id="pasteBtn">Add</button>
-          <label class="chk" style="font-size:16px;min-height:0"><input type="checkbox" id="autoAdd"> Add by itself when the scanner stops typing</label></div>
+          <label class="chk" style="font-size:16px;min-height:0"><input type="checkbox" id="autoAdd"> Add by itself when the scanner stops typing</label>
+          <label class="chk" style="font-size:16px;min-height:0"><input type="checkbox" id="scanSnd"> Sounds: chirp when a code is added, buzz when one fails</label></div>
         <p class="mute" id="pasteMsg" style="margin:6px 0 0">While this tab is open, a scanner's typing goes into this box even if you haven't tapped it.</p>
       </div>
     </div>
@@ -1028,7 +1029,7 @@ $('qrCopy').addEventListener('click', async () => { try { await navigator.clipbo
 /* ---------- HUB ---------- */
 function importText(text, how) {
   if (/^PRE1\|/.test(text.trim())) return importPre(text.trim(), how);
-  let d; try { d = decode(text.trim()); } catch (e) { logLine(`<span class="tag">Not added</span> ${esc(e.message)}`); return false; }
+  let d; try { d = decode(text.trim()); } catch (e) { logLine(`<span class="tag">Not added</span> ${esc(e.message)}`); scanSound(false); return false; }
   let added = 0, updated = 0, older = 0, same = 0;
   d.rows.forEach(r => {
     const k = key(r), old = hub[k];
@@ -1043,10 +1044,10 @@ function importText(text, how) {
   logLine(`<span class="tag ok">${how}</span> <b>${esc(d.scout)}</b>${d.part ? ' code ' + esc(d.part) : ''}: ${sum}`);
   toast(`${d.scout}: ${sum}`);
   if (navigator.vibrate) navigator.vibrate(80);
-  renderHubCount(); renderBak(); return true;
+  scanSound(true); renderHubCount(); renderBak(); return true;
 }
 function importPre(text, how) {
-  let d; try { d = decodePre(text); } catch (e) { logLine(`<span class="tag">Not added</span> ${esc(e.message)}`); return false; }
+  let d; try { d = decodePre(text); } catch (e) { logLine(`<span class="tag">Not added</span> ${esc(e.message)}`); scanSound(false); return false; }
   let added = 0, updated = 0, older = 0, same = 0;
   d.rows.forEach(r => {
     const old = preHub[r.team]; r.got = Date.now();
@@ -1060,7 +1061,7 @@ function importPre(text, how) {
   logLine(`<span class="tag ok">${how}</span> <b>${esc(d.scout)}</b> pre-scouting${d.part ? ' code ' + esc(d.part) : ''}: ${sum}`);
   toast(`${d.scout} pre-scouting: ${sum}`);
   if (navigator.vibrate) navigator.vibrate(80);
-  renderHubCount(); renderBak(); return true;
+  scanSound(true); renderHubCount(); renderBak(); return true;
 }
 function logLine(h) {
   const l = $('log'); if (l.querySelector('p.mute')) l.innerHTML = '';
@@ -1091,11 +1092,29 @@ function splitCodes(text) {
   });
   return out.map(c => c.join('\n'));
 }
+/* sounds, so whoever holds the scanner knows without looking: a rising chirp when a code is added,
+   a low buzz when one couldn't be read (it stays in the box, with the reason in Imports) */
+let actx = null, soundHold = false;
+function scanSound(ok) {
+  if (soundHold || settings.sound === false) return;
+  try {
+    actx = actx || new (window.AudioContext || window.webkitAudioContext)(); if (actx.state === 'suspended') actx.resume();
+    const t = actx.currentTime + .02, notes = ok ? [[880, 0, .09], [1320, .1, .14]] : [[200, 0, .18], [200, .24, .3]];
+    notes.forEach(([f, at, len]) => {
+      const o = actx.createOscillator(), g = actx.createGain(); o.type = ok ? 'sine' : 'square'; o.frequency.value = f;
+      g.gain.setValueAtTime(.0001, t + at); g.gain.exponentialRampToValueAtTime(ok ? .35 : .18, t + at + .015); g.gain.exponentialRampToValueAtTime(.0001, t + at + len);
+      o.connect(g).connect(actx.destination); o.start(t + at); o.stop(t + at + len + .02);
+    });
+  } catch {}
+}
+// browsers only allow sound after a tap or key press on the page: get ready on the first one
+['pointerdown', 'keydown'].forEach(ev => addEventListener(ev, () => { if (settings.sound === false) return; try { actx = actx || new (window.AudioContext || window.webkitAudioContext)(); actx.resume(); } catch {} }, true));
 function addPasted(how) {
   const box = $('pasteBox'), text = box.value; if (!text.trim()) return;
   const codes = splitCodes(text);
-  if (!codes.length) { $('pasteMsg').textContent = 'No scouting code found in the box. Each code starts with SCOUT1| or PRE1|.'; return; }
-  const left = codes.filter(c => !importText(c, how));
+  if (!codes.length) { $('pasteMsg').textContent = 'No scouting code found in the box. Each code starts with SCOUT1| or PRE1|.'; scanSound(false); return; }
+  soundHold = true; const left = codes.filter(c => !importText(c, how)); soundHold = false;
+  scanSound(!left.length);
   box.value = left.join('\n');
   $('pasteMsg').textContent = codes.length > 1 || left.length ? `${codes.length - left.length} of ${codes.length} code${codes.length === 1 ? '' : 's'} added.${left.length ? ' The rest are still in the box: see Imports below for why.' : ''}` : '';
 }
@@ -1104,6 +1123,8 @@ $('pasteBtn').addEventListener('click', () => addPasted('Pasted'));
 let pasteTimer = 0;
 $('pasteBox').addEventListener('input', () => { clearTimeout(pasteTimer); if ($('autoAdd').checked) pasteTimer = setTimeout(() => addPasted('Scanner'), 900); });
 $('autoAdd').checked = settings.autoAdd !== false;
+$('scanSnd').checked = settings.sound !== false;
+$('scanSnd').addEventListener('change', e => { settings.sound = e.target.checked; save(K_SET, settings); if (e.target.checked) scanSound(true); });
 $('autoAdd').addEventListener('change', e => { settings.autoAdd = e.target.checked; save(K_SET, settings); });
 // on the Scan tab, keys typed with nothing focused (a scanner acting as a keyboard) go into the paste box
 addEventListener('keydown', e => {
