@@ -15,6 +15,8 @@ Installs as an app (Chrome: ⋮ → Install app; Safari: Share → Add to Home S
 ## Files
 - `index.html` – the whole app
 - `manifest.webmanifest`, `icon-*.png`, `apple-touch-icon.png` – install as an app
+- `falcon.png` (top bar), `logo.png` (Join screen) – Team 5166 branding. Colors are the logo's green `#007234` and black, set as `--green` at the top of the styles in `index.html`.
+- `app-qr.svg` – the QR code above
 - `sw.js` – offline support (bump `VERSION` in it when you want phones to drop old saved copies)
 
 ## How it works

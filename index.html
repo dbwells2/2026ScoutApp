@@ -4,20 +4,21 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Scout FRC proof of concept</title>
-<meta name="claude:search" content="An FRC match-scouting web app for phones with a tablet hub. The hub loads the qualification schedule from The Blue Alliance and sends it to each phone by QR code, so each driver station's team fills in automatically; scouts tap counters, then show one QR code holding many matches for the hub to scan and rank teams. Green header bar that turns red or blue for the alliance. Similar to a robotics scouting app or match tracker.">
+<meta name="claude:search" content="An FRC match-scouting web app for phones with a tablet hub. The hub loads the qualification schedule from The Blue Alliance and sends it to each phone by QR code, so each driver station's team fills in automatically; scouts tap counters, then show one QR code holding many matches for the hub to scan and rank teams. Black header bar with the team falcon logo and a green stripe, turning red or blue for the alliance; green and black team colors. Similar to a robotics scouting app or match tracker.">
 <link rel="manifest" href="manifest.webmanifest">
-<meta name="theme-color" content="#8FBC8F">
+<meta name="theme-color" content="#000000">
 <link rel="icon" href="icon-192.png">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-title" content="Scout">
+<meta name="apple-mobile-web-app-title" content="5166 Scout">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Barlow:wght@400;500;600&display=swap" rel="stylesheet">
 <style>
 :root{color-scheme:light dark;
---bg:light-dark(#f4f7f4,#0e1411);--card:light-dark(#ffffff,#17201b);--ink:light-dark(#13201a,#e7efe9);--mute:light-dark(#5b6b62,#9bb0a3);
---line:light-dark(#d7e1da,#2a372f);--green:#8FBC8F;--deep:light-dark(#2f6b45,#7fc49a);--red:#d63a2f;--blue:#2459c8;--warn:#c77700}
+/* Team 5166 Freeland Fabricators: logo green #007234 and black */
+--bg:light-dark(#f2f4f2,#0a0c0b);--card:light-dark(#ffffff,#151917);--ink:light-dark(#111614,#e9eeeb);--mute:light-dark(#59645e,#9aaaa1);
+--line:light-dark(#d5ddd8,#29312d);--green:#007234;--deep:light-dark(#007234,#3cbf6c);--black:#000;--red:#d63a2f;--blue:#2459c8;--warn:#c77700}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Barlow,system-ui,sans-serif;overflow-x:clip}
@@ -32,15 +33,18 @@ button[disabled]{opacity:.45;cursor:default}
 input,textarea{width:100%;min-height:48px;border:1px solid var(--line);border-radius:10px;background:var(--card);padding:10px 12px}
 textarea{min-height:80px;resize:vertical}
 label{font-weight:600}
-.bar{position:sticky;top:0;z-index:5;display:flex;align-items:center;gap:10px;padding:8px 12px;background:var(--green);color:#0d1f14;min-height:58px;transition:background .2s}
+.bar{position:sticky;top:0;z-index:5;display:flex;align-items:center;gap:10px;padding:8px 12px;background:var(--black);color:#fff;min-height:58px;border-bottom:4px solid var(--green);transition:background .2s}
+.bar .logo{height:42px;width:auto;flex:none;margin:-4px 0}
+#back:not(.hide) ~ .logo{display:none} /* inside a match the team and match number need the room */
 .bar.R{background:var(--red);color:#fff}.bar.B{background:var(--blue);color:#fff}
 .bar b{font-size:24px;flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.bar button{background:rgba(255,255,255,.25);border-color:transparent;color:inherit}
+.bar button{background:rgba(255,255,255,.16);border-color:transparent;color:inherit}
 .seg{display:inline-flex;border-radius:10px;overflow:hidden;border:1px solid var(--line);background:var(--card)}
-.bar .seg{border-color:rgba(0,0,0,.15);background:rgba(255,255,255,.3)}
+.bar .seg{border-color:rgba(255,255,255,.25);background:rgba(255,255,255,.08)}
 .seg button{border:0;border-radius:0;background:transparent;color:inherit}
 .seg button[aria-pressed=true]{background:var(--deep);color:light-dark(#fff,#0e1411)}
-.bar .seg button[aria-pressed=true]{background:#0d1f14;color:#fff}
+.bar .seg button[aria-pressed=true]{background:var(--green);color:#fff}
+.bar.R .seg button[aria-pressed=true],.bar.B .seg button[aria-pressed=true]{background:#000}
 main{max-width:1100px;margin:0 auto;padding:14px 14px 80px}
 .card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px;margin-bottom:14px}
 .row{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
@@ -64,7 +68,7 @@ td.keep input{width:26px;height:26px;min-height:0;accent-color:var(--deep);margi
 .ctr label{font-size:20px}
 .ctr button{min-height:56px;font-size:28px;padding:0}
 .ctr .num{font-size:38px;text-align:center;line-height:1}
-.ctr button.plus{background:var(--green);border-color:var(--green);color:#0d1f14}
+.ctr button.plus{background:var(--green);border-color:var(--green);color:#fff}
 .chk{display:flex;align-items:center;gap:12px;min-height:48px;font-size:20px;font-weight:600}
 .chk input{width:30px;height:30px;min-height:0;accent-color:var(--deep)}
 .pills{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0}
@@ -138,7 +142,8 @@ dl.pre{display:grid;grid-template-columns:max-content 1fr;gap:4px 14px;margin:0 
 <body>
 <header class="bar" id="bar">
   <button id="back" class="hide" aria-label="Back">&larr;</button>
-  <b id="title">Scout FRC</b>
+  <img class="logo" src="falcon.png" alt="" width="42" height="42">
+  <b id="title">5166 Scout</b>
   <button id="fsBtn" class="hide" aria-pressed="false" title="Full screen keeps the phone on this app and the screen awake">Full screen</button>
   <div class="seg" id="modeSeg"><button data-m="scout">Scout</button><button data-m="pre" title="Pre-scout">Pre</button><button data-m="hub">Hub</button></div>
 </header>
@@ -269,6 +274,7 @@ dl.pre{display:grid;grid-template-columns:max-content 1fr;gap:4px 14px;margin:0 
 
   <div id="t-join" class="hide">
     <div class="card" style="text-align:center">
+      <img src="logo.png" alt="Freeland Fabricators, Team 5166" style="display:block;width:min(70%,260px);height:auto;margin:0 auto 6px">
       <h2>Join the scouting team</h2>
       <p style="margin-top:0">Scan with your phone's camera, open the link, then add it to your home screen.</p>
       <div class="qrbox" id="joinBox" style="width:min(100%,60vh,420px)"></div>
@@ -796,7 +802,7 @@ function show() {
   else if (v === 'entry') { const r = phone[state.edit]; $('title').textContent = `Team ${r.team}   Match ${r.match}`; if (r.color !== 'N') bar.classList.add(r.color); }
   else if (v === 'qr') $('title').textContent = pre ? 'Send pre-scouting' : 'Send to hub';
   else if (v === 'sched') $('title').textContent = 'Get from hub';
-  else $('title').textContent = v === 'hub' ? 'Scout hub' : pre ? 'Pre-scout' : 'Scout FRC';
+  else $('title').textContent = v === 'hub' ? '5166 Hub' : pre ? '5166 Pre-scout' : '5166 Scout';
   if (sec === 'home') renderHome();
   if (sec === 'prehome') renderPreHome();
   if (sec === 'preentry') renderPreEntry();

@@ -3,8 +3,8 @@
    - Fonts and the QR-reading library from other sites: use the saved copy once there is one.
    - The Blue Alliance's data is never cached (it must be fresh).
    Bump VERSION to clear old saved copies. */
-const VERSION = 'scout-v1';
-const SHELL = ['./', './index.html', './manifest.webmanifest', './icon-192.png', './icon-512.png', './apple-touch-icon.png'];
+const VERSION = 'scout-v2';
+const SHELL = ['./', './index.html', './manifest.webmanifest', './icon-192.png', './icon-512.png', './apple-touch-icon.png', './falcon.png', './logo.png'];
 
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(VERSION).then(c => c.addAll(SHELL)).then(() => self.skipWaiting()));
