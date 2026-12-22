@@ -17,6 +17,7 @@ Why the app works the way it does. These were decided with the scouting lead in 
 - **The Blue Alliance (TBA)** is the schedule source: one tap with a free read key, or paste the copied schedule page with no key. FIRST Events pages paste too.
 - **The hub pushes the schedule to phones by QR**, either the whole schedule or one station's robots ("Only Red 1"). Phones then fill in team numbers by themselves.
 - **The team list comes before the schedule**, for pre-scouting. Once the schedule is loaded, it fills in the team list itself, so phones that scan the whole schedule don't need the team list codes.
+- **A hub with a TBA key updates scores by itself** every 10 minutes while open and online, so nobody has to remember to reload. Cloud sync carries the scores to other hubs, so only one hub needs the key, and the key itself is never put on the sheet. (Decided December 22, 2026.)
 - **Reloading the schedule is safe**: it never deletes scouting data, and matches added by hand (replays) survive a reload.
 
 ## Pre-scouting
