@@ -554,14 +554,17 @@ function score(r) {
 }
 
 /* ---------- compact text format for QR ----------
-   SCOUT1|R25|scout name|1/2
-   match,team,color,<fields in GAME order>,minutes36,comment(may hold commas)   */
-const clean = s => String(s || '').replace(/[\r\n|]/g, ' ').trim();
+   SCOUT1|R25|scout name|1/2~row~row...   each row: match,team,color,<fields in GAME order>,minutes36,comment(may hold commas)
+   Lines are separated by ~, not line breaks, because some barcode scanners drop or change the Enter key between lines.
+   Codes from before this change used line breaks; readers accept both. */
+const clean = s => String(s || '').replace(/[\r\n|~]/g, ' ').trim();
+const SEP = '~';
+const codeLines = text => String(text).trim().replace(/\r\n?/g, '\n').split(/[\n~]/).map(l => l.trim()).filter(Boolean);
 function encodeRow(r) {
   return [r.match, r.team, r.color, ...F.map(f => r.v[f.id] ?? ''), r.ts.toString(36), clean(r.comment)].join(',');
 }
 function decode(text) {
-  const lines = text.replace(/\r\n?/g, '\n').split('\n').filter(Boolean);
+  const lines = codeLines(text);
   const h = (lines.shift() || '').split('|');
   if (h[0] === 'SCHED1') throw new Error('That is a schedule code. Scan it on a phone (Get schedule from hub).');
   if (h[0] !== 'SCOUT1') throw new Error('Not a scouting code');
@@ -583,18 +586,18 @@ function packCodes(rows, lineOf, head, limit) {
     cur.push({r, line}); size += n;
   });
   if (cur.length) out.push(cur);
-  return out.map((c, i) => ({rows: c.map(x => x.r), text: `${head}|${i + 1}/${out.length}\n` + c.map(x => x.line).join('\n')}));
+  return out.map((c, i) => ({rows: c.map(x => x.r), text: `${head}|${i + 1}/${out.length}${SEP}` + c.map(x => x.line).join(SEP)}));
 }
 const chunks = (rows, limit) => packCodes(rows, encodeRow, `SCOUT1|${GAME.id}|${clean(settings.scout) || 'scout'}`, limit);
 /* Pre-scouting codes (phone -> hub):
    PRE1|R25B|scout name|1/2   then lines: team,minutes36,<pre fields in GAME.pre order>
-   Commas, |, % and line breaks inside values are written as %2C, %7C, %25, %0A. */
-const pe = s => String(s ?? '').replace(/[%,|\r\n]/g, c => '%' + c.charCodeAt(0).toString(16).padStart(2, '0').toUpperCase());
+   Commas, |, ~, % and line breaks inside values are written as %2C, %7C, %7E, %25, %0A. */
+const pe = s => String(s ?? '').replace(/[%,|~\r\n]/g, c => '%' + c.charCodeAt(0).toString(16).padStart(2, '0').toUpperCase());
 const pd = s => String(s ?? '').replace(/%([0-9A-Fa-f]{2})/g, (_, h) => String.fromCharCode(parseInt(h, 16)));
 const encodePre = r => [r.team, r.ts.toString(36), ...P.map(f => pe(r.v[f.id]))].join(',');
 const preChunks = (rows, limit) => packCodes(rows, encodePre, `PRE1|${GAME.id}|${clean(settings.scout) || 'scout'}`, limit);
 function decodePre(text) {
-  const lines = text.replace(/\r\n?/g, '\n').split('\n').filter(Boolean), h = (lines.shift() || '').split('|');
+  const lines = codeLines(text), h = (lines.shift() || '').split('|');
   if (h[0] !== 'PRE1') throw new Error('Not a pre-scouting code');
   if (h[1] !== GAME.id) throw new Error('Code is for game ' + h[1] + ', this hub expects ' + GAME.id);
   return {scout: h[2] || '?', part: h[3] || '', rows: lines.map(l => {
@@ -614,10 +617,10 @@ function schedParts(scope) {
   lines.forEach(l => { const n = enc.encode(l).length + 1; if (cur.length && size + n > limit) { out.push(cur); cur = []; size = 0; } cur.push(l); size += n; });
   if (cur.length) out.push(cur);
   return out.map((c, i) => ({first: +c[0].split(',')[0], last: +c[c.length - 1].split(',')[0],
-    text: `SCHED1|${clean(s.event)}|${i + 1}/${out.length}|${scope === 'ALL' ? 'ALL' : 'S' + scope}\n` + c.join('\n')}));
+    text: `SCHED1|${clean(s.event)}|${i + 1}/${out.length}|${scope === 'ALL' ? 'ALL' : 'S' + scope}${SEP}` + c.join(SEP)}));
 }
 function loadSchedText(text) {
-  const lines = text.trim().replace(/\r\n?/g, '\n').split('\n').filter(Boolean), h = (lines.shift() || '').split('|');
+  const lines = codeLines(text), h = (lines.shift() || '').split('|');
   if (h[0] === 'SCOUT1' || h[0] === 'PRE1') throw new Error('That is a scouting code. Scan it on the hub instead.');
   if (h[0] === 'TEAMS1') {
     const event = h[1]; if (!teamsDB.phone || teamsDB.phone.event !== event) teamsDB.phone = {event, list:[]};
@@ -1086,7 +1089,7 @@ $('hubTabs').addEventListener('click', e => { const b = e.target.closest('button
    SCOUT1| or PRE1| line. Codes that are added leave the box; any that fail stay, with the reason in the log. */
 function splitCodes(text) {
   const out = []; let cur = null;
-  text.replace(/\r\n?/g, '\n').split('\n').forEach(l => {
+  text.replace(/\r\n?/g, '\n').replace(/(SCOUT1|PRE1|SCHED1|TEAMS1)\|/g, '\n$&').split('\n').forEach(l => {
     const m = l.match(/(?:SCOUT1|PRE1|SCHED1|TEAMS1)\|.*/); // anything before the header (some scanners add a prefix) is dropped
     if (m) out.push(cur = [m[0].trim()]); else if (cur && l.trim()) cur.push(l.trim());
   });
