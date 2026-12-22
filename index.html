@@ -1309,11 +1309,24 @@ function setSched(event, rows, src) {
   });
   rows.sort((a, b) => a[0] - b[0]);
   sched.hub = {event: ev, rows, scores, manual, src, at: Date.now(), ranks: prev && prev.event === ev ? prev.ranks : undefined}; save(K_SCHED, sched);
+  const added = teamsFromSched();
   state.pushIdx = 0; renderEvent();
   const ns = Object.keys(scores).length;
   $('tbaMsg').textContent = `Loaded ${rows.length} qualification matches for ${sched.hub.event} from ${src}` +
     (ns ? `, ${ns} with scores (used for OPR on the Teams tab).` : '. No scores yet: load again after matches are played to get OPR.') +
-    (kept ? ` Kept ${kept} match${kept === 1 ? '' : 'es'} you added by hand.` : '');
+    (kept ? ` Kept ${kept} match${kept === 1 ? '' : 'es'} you added by hand.` : '') +
+    (added ? ` Team list: ${added} team${added === 1 ? '' : 's'} added from the schedule.` : '');
+}
+/* The schedule names every team at the event, so it fills in the team list: a team list for another event code is replaced
+   (keeping any names it had), and one for this event gains the teams it was missing. Returns how many teams were added. */
+function teamsFromSched() {
+  const s = sched.hub; if (!s) return 0;
+  const nums = [...new Set(s.rows.flatMap(r => r.slice(1, 7)))].filter(t => t > 0), old = teamsDB.hub;
+  const same = old && old.event === s.event, list = same ? old.list.slice() : [], have = new Set(list.map(x => x[0]));
+  let added = 0; nums.forEach(t => { if (!have.has(t)) { list.push([t, nameIn(old, t)]); added++; } });
+  if (!added && same) return 0;
+  teamsDB.hub = {event: s.event, list: list.sort((a, b) => a[0] - b[0]), src: same ? old.src : 'from the schedule', at: Date.now()}; save(K_TEAMS, teamsDB);
+  return added;
 }
 function renderEvent() {
   $('tbaKey').value = settings.tbaKey || ''; $('eventKey').value = settings.eventKey || ''; eventLinks();
@@ -1337,7 +1350,7 @@ function renderEvent() {
   state.pushIdx = Math.min(state.pushIdx, parts.length - 1);
   const p = parts[state.pushIdx], who = state.push === 'ALL' || T ? 'every phone' : `the ${STN[+state.push]} phone`, of = parts.length > 1 ? `Code ${state.pushIdx + 1} of ${parts.length}: ` : '';
   $('pushBox').classList.remove('hide'); $('pushBox').innerHTML = qrSvg(p.text);
-  $('pushInfo').textContent = T ? `${of}teams ${p.first}–${p.last} of ${teamsDB.hub.event}, for every phone. On each phone: Pre, then Get team list from hub.`
+  $('pushInfo').textContent = T ? `${of}teams ${p.first}–${p.last} of ${teamsDB.hub.event}, for every phone. On each phone: Pre, then Get team list from hub.${sched.hub ? ' Phones that scanned the whole schedule already know every team; this only adds team names.' : ''}`
     : `${of}matches ${p.first}–${p.last}, for ${who}. On each phone: Get schedule from hub.`;
   $('pushPrev').disabled = state.pushIdx === 0; $('pushNext').disabled = state.pushIdx >= parts.length - 1;
 }
@@ -1425,7 +1438,7 @@ $('mSave').addEventListener('click', () => {
   const row = [m, ...teams], sc = Number.isNaN(rs) ? null : [rs, bs];
   s.rows = s.rows.filter(r => r[0] !== m).concat([row]).sort((a, b) => a[0] - b[0]);
   if (sc) s.scores[m] = sc; else delete s.scores[m];
-  s.manual[m] = {row, sc}; save(K_SCHED, sched);
+  s.manual[m] = {row, sc}; save(K_SCHED, sched); teamsFromSched(); // a replay can bring a team the list didn't have
   renderEvent(); fillMatch(m); $('mMsg').textContent = `Saved match ${m}.${sc ? ' It counts toward OPR.' : ''} Send the schedule to the phones again if scouts need it.`;
 });
 $('mDel').addEventListener('click', () => {

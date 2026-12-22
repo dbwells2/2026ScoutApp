@@ -23,8 +23,8 @@ Installs as an app (Chrome: ⋮ → Install app; Safari: Share → Add to Home S
 
 ## How it works
 0. **Before the event (Hub → Event → Team list):** load the event's team list from TBA (read key), or paste the copied TBA Teams tab / FIRST Events event page, then send it to the phones (**Send to phones → Team list**; on each phone: **Pre → Get team list from hub**). Pre-scouting and pick list tags work from here on.
-1. **Hub → Event:** load the qualification schedule from The Blue Alliance (read key), or paste the copied TBA / FIRST Events schedule page.
-2. **Hub → Event → Send to phones:** each phone scans the schedule code and picks its station (Red 1–3, Blue 1–3). Team numbers fill in automatically.
+1. **Hub → Event:** load the qualification schedule from The Blue Alliance (read key), or paste the copied TBA / FIRST Events schedule page. Loading the schedule also fills in the team list (names already in it are kept), so the team list only needs loading on its own before the schedule is out.
+2. **Hub → Event → Send to phones:** each phone scans the schedule code and picks its station (Red 1–3, Blue 1–3). Team numbers fill in automatically. Phones that scan the whole schedule know every team for pre-scouting; the **Team list** codes only add team names.
 3. **Phones:** scout each match. Everything saves on the phone as you tap.
 4. **Phones → Show QR code:** one code holds about 15 matches (more codes if needed).
 5. **Hub → Scan:** scan each phone's code. **Teams** ranks teams (optionally dropping each team's worst match); **Data** copies CSV for a spreadsheet.
