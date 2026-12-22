@@ -336,7 +336,7 @@ dl.pre{display:grid;grid-template-columns:max-content 1fr;gap:4px 14px;margin:0 
         <p class="mute" style="margin-top:0">A USB or Bluetooth QR scanner types its codes here, one code or a whole batch from its memory. You can also paste the text from a phone's "Show the text" box.</p>
         <textarea id="pasteBox" placeholder="SCOUT1|... or PRE1|..." spellcheck="false" autocomplete="off"></textarea>
         <div class="row" style="margin-top:8px"><button class="go" id="pasteBtn">Add</button>
-          <label class="chk" style="font-size:16px;min-height:0"><input type="checkbox" id="autoAdd"> Add by itself when the scanner stops typing</label>
+          <label class="chk" style="font-size:16px;min-height:0"><input type="checkbox" id="autoAdd"> Add each scan by itself, no tap needed</label>
           <label class="chk" style="font-size:16px;min-height:0"><input type="checkbox" id="scanSnd"> Sounds: chirp when a code is added, buzz when one fails</label></div>
         <p class="mute" id="pasteMsg" style="margin:6px 0 0">While this tab is open, a scanner's typing goes into this box even if you haven't tapped it.</p>
       </div>
@@ -1122,9 +1122,15 @@ function addPasted(how) {
   $('pasteMsg').textContent = codes.length > 1 || left.length ? `${codes.length - left.length} of ${codes.length} code${codes.length === 1 ? '' : 's'} added.${left.length ? ' The rest are still in the box: see Imports below for why.' : ''}` : '';
 }
 $('pasteBtn').addEventListener('click', () => addPasted('Pasted'));
-// with "Add by itself" on, wait until the typing has paused for a moment, then add what arrived
+/* with "Add by itself" on: a scanner ends each scan with Enter, so once the box ends in a line break, add what
+   arrived (after a short pause, so a batch from the scanner's memory goes in together). A scanner that stalls
+   partway through a code isn't cut off. If no Enter comes (a scanner set without it, or pasted text), add after
+   3 seconds without typing. */
 let pasteTimer = 0;
-$('pasteBox').addEventListener('input', () => { clearTimeout(pasteTimer); if ($('autoAdd').checked) pasteTimer = setTimeout(() => addPasted('Scanner'), 900); });
+$('pasteBox').addEventListener('input', () => {
+  clearTimeout(pasteTimer); if (!$('autoAdd').checked) return;
+  pasteTimer = setTimeout(() => addPasted('Scanner'), /[\r\n]\s*$/.test($('pasteBox').value) ? 400 : 3000);
+});
 $('autoAdd').checked = settings.autoAdd !== false;
 $('scanSnd').checked = settings.sound !== false;
 $('scanSnd').addEventListener('change', e => { settings.sound = e.target.checked; save(K_SET, settings); if (e.target.checked) scanSound(true); });
