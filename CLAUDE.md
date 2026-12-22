@@ -56,6 +56,7 @@ Search for these section markers (`/* ---------- name ---------- */`):
 - **scouts**: rotation planner, coverage grid, scout accuracy (ridge regression against official scores).
 - **match preview and compare**.
 - **backup**: save/load backup files, auto-backup (File System Access API, Chrome desktop/Chromebook only), Start a new event.
+- `tbaRead` / `tbaTick` (near the TBA button, Event tab): reading TBA, and the automatic score updates every `TBA_EVERY` minutes on a hub with a key.
 - **mode switch & boot**.
 - **cloud sync (Google Sheet)**.
 

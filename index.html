@@ -311,6 +311,8 @@ dl.pre{display:grid;grid-template-columns:max-content 1fr;gap:4px 14px;margin:0 
         <p class="mute" style="margin:4px 0 10px">With a key, the schedule loads in one tap. Free: sign in at <a href="https://www.thebluealliance.com/account" target="_blank" rel="noopener">thebluealliance.com/account</a> and add a Read API key. It's kept on this hub only and never sent to the phones.</p>
         <div class="row" style="margin-top:10px"><button class="go" id="tbaBtn">Load from The Blue Alliance</button><button id="sampleSched">Load sample schedule</button></div>
         <p id="tbaMsg" class="mute"></p>
+        <label class="chk" style="margin-top:4px"><input type="checkbox" id="tbaAutoChk"> Update scores and rankings from TBA automatically</label>
+        <p id="tbaAutoMsg" class="mute" style="margin:2px 0 0"></p>
         <h3 style="margin-top:14px">No key? Copy the schedule page</h3>
         <p class="mute" style="margin-top:4px">Open the event's schedule, use Select all and Copy, then paste the whole page here. Times, scores and menus are ignored.</p>
         <div class="row"><a class="btnlink" id="openTba" target="_blank" rel="noopener">Open on The Blue Alliance</a><a class="btnlink" id="openFirst" target="_blank" rel="noopener">Open on FIRST Events</a></div>
@@ -1408,7 +1410,7 @@ function teamsFromSched() {
   return added;
 }
 function renderEvent() {
-  $('tbaKey').value = settings.tbaKey || ''; $('eventKey').value = settings.eventKey || ''; eventLinks();
+  $('tbaKey').value = settings.tbaKey || ''; $('eventKey').value = settings.eventKey || ''; eventLinks(); renderTbaAuto();
   const s = sched.hub;
   if (!s && teamsDB.hub && state.push !== 'T') state.push = 'T'; // before the schedule, the team list is what phones need
   document.querySelectorAll('#pushSeg button').forEach(b => b.setAttribute('aria-pressed', b.dataset.p === String(state.push)));
@@ -1531,36 +1533,86 @@ $('mDel').addEventListener('click', () => {
 $('pushSeg').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; state.push = b.dataset.p; state.pushIdx = 0; renderEvent(); });
 $('pushPrev').addEventListener('click', () => { state.pushIdx--; renderEvent(); });
 $('pushNext').addEventListener('click', () => { state.pushIdx++; renderEvent(); });
-$('tbaKey').addEventListener('input', e => { settings.tbaKey = e.target.value.trim(); save(K_SET, settings); });
-$('eventKey').addEventListener('input', e => { settings.eventKey = e.target.value.trim().toLowerCase(); save(K_SET, settings); eventLinks(); });
+$('tbaKey').addEventListener('input', e => { settings.tbaKey = e.target.value.trim(); save(K_SET, settings); renderTbaAuto(); });
+$('eventKey').addEventListener('input', e => { settings.eventKey = e.target.value.trim().toLowerCase(); save(K_SET, settings); eventLinks(); renderTbaAuto(); });
+/* Reading TBA: the qualification schedule with scores, and the official rankings. Shared by the button and the automatic updates. */
+const tbaEvent = () => /^\d{4}[a-z0-9]+$/.test(settings.eventKey || '') ? settings.eventKey : /^\d{4}[a-z0-9]+$/.test(sched.hub?.event || '') ? sched.hub.event : '';
+async function tbaRead(k, ev) {
+  const r = await fetch(`https://www.thebluealliance.com/api/v3/event/${ev}/matches/simple`, {headers:{'X-TBA-Auth-Key':k}});
+  if (r.status === 401) throw new Error('TBA rejected the read key. Check it on your TBA account page.');
+  if (r.status === 404) throw new Error(`TBA has no event called ${ev}.`);
+  if (!r.ok) throw new Error('TBA answered with error ' + r.status + '.');
+  const teamNo = s => parseInt(String(s).replace(/^frc/, ''), 10) || 0;
+  const rows = (await r.json()).filter(m => m.comp_level === 'qm')
+    .map(m => [m.match_number, ...m.alliances.red.team_keys.map(teamNo), ...m.alliances.blue.team_keys.map(teamNo),
+      m.alliances.red.score ?? -1, m.alliances.blue.score ?? -1]);
+  let ranks = null;
+  try {
+    const rr = await fetch(`https://www.thebluealliance.com/api/v3/event/${ev}/rankings`, {headers:{'X-TBA-Auth-Key':k}}), j = rr.ok ? await rr.json() : null;
+    if (j?.rankings?.length) ranks = Object.fromEntries(j.rankings.map(x => [teamNo(x.team_key), [x.rank, x.sort_orders?.[0] ?? null]]));
+  } catch {}
+  return {rows, ranks};
+}
+const tbaNetMsg = 'Could not reach The Blue Alliance. Check the internet connection. (The claude.ai preview blocks outside sites; this works when the app is hosted as its own site.)';
 $('tbaBtn').addEventListener('click', async () => {
   const k = settings.tbaKey, ev = settings.eventKey, msg = $('tbaMsg');
   if (!k) { msg.textContent = 'This button needs a TBA read key. Without one, use the copy-and-paste steps below.'; $('tbaKey').focus(); return; }
   if (!/^\d{4}[a-z0-9]+$/.test(ev || '')) { msg.textContent = 'Enter an event code like 2027miket (year, then the event).'; $('eventKey').focus(); return; }
   msg.textContent = 'Loading from The Blue Alliance…'; $('tbaBtn').disabled = true;
   try {
-    const r = await fetch(`https://www.thebluealliance.com/api/v3/event/${ev}/matches/simple`, {headers:{'X-TBA-Auth-Key':k}});
-    if (r.status === 401) throw new Error('TBA rejected the read key. Check it on your TBA account page.');
-    if (r.status === 404) throw new Error(`TBA has no event called ${ev}.`);
-    if (!r.ok) throw new Error('TBA answered with error ' + r.status + '.');
-    const teamNo = s => parseInt(String(s).replace(/^frc/, ''), 10) || 0;
-    const rows = (await r.json()).filter(m => m.comp_level === 'qm')
-      .map(m => [m.match_number, ...m.alliances.red.team_keys.map(teamNo), ...m.alliances.blue.team_keys.map(teamNo),
-        m.alliances.red.score ?? -1, m.alliances.blue.score ?? -1]);
+    const {rows, ranks} = await tbaRead(k, ev);
     if (!rows.length) throw new Error(`TBA has no qualification schedule for ${ev} yet. It usually appears the evening before quals start.`);
     setSched(ev, rows, 'The Blue Alliance');
-    // official rankings too, when TBA has them
-    try {
-      const rr = await fetch(`https://www.thebluealliance.com/api/v3/event/${ev}/rankings`, {headers:{'X-TBA-Auth-Key':k}}), j = rr.ok ? await rr.json() : null;
-      if (j?.rankings?.length) {
-        sched.hub.ranks = Object.fromEntries(j.rankings.map(x => [teamNo(x.team_key), [x.rank, x.sort_orders?.[0] ?? null]])); save(K_SCHED, sched);
-        msg.textContent += ` Official rankings for ${j.rankings.length} teams.`;
-      }
-    } catch {}
+    if (ranks) { sched.hub.ranks = ranks; save(K_SCHED, sched); msg.textContent += ` Official rankings for ${Object.keys(ranks).length} teams.`; }
+    tbaAuto.last = Date.now(); tbaAuto.err = ''; renderTbaAuto();
   } catch (e) {
-    msg.textContent = e instanceof TypeError ? 'Could not reach The Blue Alliance. Check the internet connection. (The claude.ai preview blocks outside sites; this works when the app is hosted as its own site.) Use the copy-and-paste steps below instead.' : e.message;
+    msg.textContent = e instanceof TypeError ? tbaNetMsg + ' Use the copy-and-paste steps below instead.' : e.message;
   } finally { $('tbaBtn').disabled = false; }
 });
+/* Automatic updates: a hub with a TBA key re-reads TBA every TBA_EVERY minutes while it is open, online and on screen,
+   so official scores (OPR, the accuracy check, final scores) and rankings keep up by themselves. Cloud sync then carries
+   them to hubs without a key. It changes nothing unless TBA has something new, and never touches scouting data.
+   Before the schedule is posted it keeps checking, and loads it once it appears. */
+const TBA_EVERY = 10;
+const tbaAuto = {last:0, err:'', busy:false, note:''};
+function renderTbaAuto() {
+  if (!$('tbaAutoChk')) return;
+  $('tbaAutoChk').checked = settings.tbaAuto !== false;
+  const on = settings.tbaAuto !== false, t = x => new Date(x).toLocaleTimeString([], {hour:'numeric', minute:'2-digit'});
+  $('tbaAutoMsg').textContent = !on ? 'Off: tap Load from The Blue Alliance to get new scores.'
+    : !settings.tbaKey ? 'Needs a TBA read key on this hub. Hubs without one get the scores through cloud sync.'
+    : !tbaEvent() ? 'Needs the event code.'
+    : `Every ${TBA_EVERY} minutes while this hub is open and online.` + (tbaAuto.last ? ` Last checked ${t(tbaAuto.last)}${tbaAuto.note ? ': ' + tbaAuto.note : ''}.` : '') + (tbaAuto.err ? ` Last try failed: ${tbaAuto.err}` : '');
+}
+$('tbaAutoChk').addEventListener('change', e => { settings.tbaAuto = e.target.checked; save(K_SET, settings); renderTbaAuto(); if (e.target.checked) tbaTick(true); });
+async function tbaTick(now) {
+  const k = settings.tbaKey, ev = tbaEvent();
+  if (settings.tbaAuto === false || !k || !ev || tbaAuto.busy || state.mode !== 'hub') return;
+  if (!now && (document.hidden || navigator.onLine === false || Date.now() - tbaAuto.last < TBA_EVERY * 60000)) return;
+  if (sched.hub && sched.hub.event !== ev) return; // a schedule for something else (the sample) is left alone
+  tbaAuto.busy = true;
+  try {
+    const {rows, ranks} = await tbaRead(k, ev); tbaAuto.err = ''; tbaAuto.note = '';
+    if (!rows.length) tbaAuto.note = 'no schedule posted yet';
+    else {
+      const s = sched.hub, same = s && JSON.stringify(rows.map(r => r.slice(0, 7)).sort((a, b) => a[0] - b[0])) === JSON.stringify(s.rows.filter(r => !s.manual?.[r[0]]).map(r => r.slice(0, 7)));
+      if (!same) { const keep = $('tbaMsg').textContent; setSched(ev, rows, 'The Blue Alliance'); if (s) $('tbaMsg').textContent = keep; tbaAuto.note = s ? 'TBA changed the schedule; updated' : 'schedule loaded'; if (ranks) { sched.hub.ranks = ranks; save(K_SCHED, sched); } }
+      else {
+        const sc = {...s.scores}; let n = 0;
+        rows.forEach(r => { if (r[7] >= 0 && r[8] >= 0 && String(sc[r[0]]) !== String([r[7], r[8]])) { sc[r[0]] = [r[7], r[8]]; n++; } });
+        const rk = ranks && JSON.stringify(ranks) !== JSON.stringify(s.ranks || null);
+        if (n || rk) { s.scores = sc; if (rk) s.ranks = ranks; save(K_SCHED, sched); tbaAuto.note = (n ? `${n} new score${n === 1 ? '' : 's'}` : '') + (n && rk ? ', ' : '') + (rk ? 'rankings updated' : '');
+          const typing = /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName || '');
+          if (!typing && state.tab !== 'scan') renderHub(); }
+        else tbaAuto.note = 'nothing new';
+      }
+    }
+  } catch (e) { tbaAuto.err = e instanceof TypeError ? 'no internet, or TBA could not be reached.' : e.message; }
+  tbaAuto.last = Date.now(); tbaAuto.busy = false; renderTbaAuto();
+}
+setInterval(() => tbaTick(false), 60000);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) tbaTick(false); });
+window.addEventListener('online', () => tbaTick(false));
 /* Reads a schedule from text copied off The Blue Alliance's or FIRST's event page
    (Select all, Copy), or from plain lines: match, R1, R2, R3, B1, B2, B3. */
 function parseSchedule(text) {
@@ -2469,7 +2521,7 @@ document.addEventListener('change', e => { if (e.target.id === 'clAuto') { cloud
 // every save: restamp a changed schedule or team list, and send changes to the sheet soon
 { const before = onSave; onSave = k => { before?.(k); if (k === K_SCHED) stampMeta('sched'); if (k === K_TEAMS) stampMeta('teams');
   if ([K_HUB, K_PRE_H, K_SCHED, K_TEAMS].includes(k)) { if (!cloudApplying) cloudSoon(); else renderCloud(); } }; }
-renderBak(); AUTO.init(); PH.init(); renderCloud(); if (cloud.url && cloud.auto) cloudSoon();
+renderBak(); AUTO.init(); PH.init(); renderCloud(); setTimeout(() => tbaTick(false), 5000); if (cloud.url && cloud.auto) cloudSoon();
 // ask the browser not to clear this app's storage when the device runs low on space
 navigator.storage?.persist?.().catch(() => {});
 // offline support and installing as an app (only where the app runs from its own site)
