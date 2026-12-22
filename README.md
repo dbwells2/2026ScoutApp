@@ -10,6 +10,8 @@ A match-scouting web app for FRC. Scouts use phones (team or their own, Android 
 
 Scan with a phone's camera to open the scouting app.
 
+The ◐ button in the top bar switches colors: ◐ follows the device's light/dark setting, ☀ is always light, ☾ is always dark. Each device remembers its own choice.
+
 Installs as an app (Chrome: ⋮ → Install app; Safari: Share → Add to Home Screen) and opens with no internet after the first visit.
 
 ## Files
