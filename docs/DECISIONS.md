@@ -19,6 +19,9 @@ Why the app works the way it does. These were decided with the scouting lead in 
 - **The team list comes before the schedule**, for pre-scouting. Once the schedule is loaded, it fills in the team list itself, so phones that scan the whole schedule don't need the team list codes.
 - **Reloading the schedule is safe**: it never deletes scouting data, and matches added by hand (replays) survive a reload.
 
+## Pre-scouting
+- **Robot photos travel in backup files, not QR codes.** One photo would take dozens of QR codes. A phone's backup file, sent to the hub by cable, Google Drive, Nearby Share or AirDrop, carries its photos. Photos can also be taken directly on the hub's team page. (Decided December 22, 2026.)
+
 ## Scouts and credit
 - **The rotation (who scouts when) is a suggestion.** The name on the phone when a match is created is who gets credit. Subs and schedule changes happen a lot, so this has to be easy to change.
 - **Each code carries the scout name per match** (`@Name` lines), so a shared phone credits each match correctly. The phone asks when the name changes and unsent matches are under another name. The hub has a **Fix scout names** tool, and a resend does not undo a fix.
