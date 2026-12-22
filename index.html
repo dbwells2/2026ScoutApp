@@ -118,6 +118,19 @@ td.best{font-weight:700;color:var(--deep)}
 .nm{display:inline-block;max-width:9em;overflow:hidden;text-overflow:ellipsis;vertical-align:bottom;color:var(--mute);font-size:13px;white-space:nowrap}
 dl.pre{display:grid;grid-template-columns:max-content 1fr;gap:4px 14px;margin:0 0 10px}dl.pre dt{color:var(--mute)}dl.pre dd{margin:0;font-weight:600}
 @media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal;color:var(--mute)}.stack td:empty{display:none}}
+/* scouts tab: rotation and coverage */
+.cov td,.cov th{text-align:center;padding:4px 5px;font-size:14px}
+.cov td.l{text-align:left}
+.cov td.c-ok{background:light-dark(#e1f1e6,#173323);color:var(--deep)}
+.cov td.c-sub{background:light-dark(#e6eefc,#18233a);color:var(--blue)}
+.cov td.c-miss{background:light-dark(#fde3e1,#3a1714);color:var(--red);font-weight:700}
+.cov td.c-todo{color:var(--mute)}
+.cov tr.now td{border-top:2px solid var(--deep)}
+.rot select{min-height:38px;width:100%;min-width:6.5em;border:1px solid var(--line);border-radius:8px;background:var(--card);color:inherit;padding:4px}
+.rot th.r,.cov th.r{color:var(--red)}.rot th.b,.cov th.b{color:var(--blue)}
+.legend{display:flex;flex-wrap:wrap;gap:8px;margin:6px 0;font-size:14px}.legend span{padding:2px 8px;border-radius:6px}
+#rotPrint{display:none}
+@media print{body.prot *{visibility:hidden}body.prot #rotPrint,body.prot #rotPrint *{visibility:visible}body.prot #rotPrint{display:block;position:absolute;left:0;top:0;width:100%;color:#000;background:#fff}#rotPrint table{font-size:13pt}#rotPrint th,#rotPrint td{border:1px solid #999;padding:4px 8px;text-align:left;color:#000}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
 </style>
 <script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
@@ -250,7 +263,7 @@ dl.pre{display:grid;grid-template-columns:max-content 1fr;gap:4px 14px;margin:0 
 <!-- HUB -->
 <section id="v-hub" class="hide">
   <div class="row" style="margin-bottom:14px">
-    <div class="seg" id="hubTabs"><button data-t="join">Join</button><button data-t="event">Event</button><button data-t="scan">Scan</button><button data-t="teams">Teams</button><button data-t="plan">Preview</button><button data-t="matches">Matches</button><button data-t="data">Data</button></div>
+    <div class="seg" id="hubTabs"><button data-t="join">Join</button><button data-t="event">Event</button><button data-t="scan">Scan</button><button data-t="teams">Teams</button><button data-t="plan">Preview</button><button data-t="matches">Matches</button><button data-t="scouts">Scouts</button><button data-t="data">Data</button></div>
     <span class="mute" id="hubCount"></span><button class="tag hide" id="bakNag" style="border:0;min-height:30px"></button><button class="tag hide" id="cloudChip" style="border:0;min-height:30px"></button>
   </div>
 
@@ -341,6 +354,7 @@ dl.pre{display:grid;grid-template-columns:max-content 1fr;gap:4px 14px;margin:0 
         <p class="mute" id="pasteMsg" style="margin:6px 0 0">While this tab is open, a scanner's typing goes into this box even if you haven't tapped it.</p>
       </div>
     </div>
+    <div class="card" id="missCard"><h3>Still missing</h3><div id="missList"></div></div>
     <div class="card"><h3>Imports</h3><div class="log" id="log"><p class="mute">Nothing scanned yet.</p></div></div>
   </div>
 
@@ -407,6 +421,34 @@ dl.pre{display:grid;grid-template-columns:max-content 1fr;gap:4px 14px;margin:0 
     <div class="card"><h2>All scouted matches</h2><table class="stack" id="matchTable"></table></div>
   </div>
 
+  <div id="t-scouts" class="hide">
+    <div class="card" id="rotCard">
+      <h2>Who scouts when</h2>
+      <p class="mute" style="margin-top:0">List everyone who can scout, one name per line, and how many matches make a shift. The hub splits the match schedule into shifts and spreads them out evenly, moving people between stations, and resting people between shifts when there are enough of them. Tap any name in the table to swap someone. Names need to match what scouts type on their phones (capital letters don't matter).</p>
+      <div class="grid2">
+        <div><label for="rosterNames">Scouts</label><textarea id="rosterNames" rows="8" placeholder="One name per line" spellcheck="false"></textarea></div>
+        <div><label for="shiftLen">Matches per shift</label><input id="shiftLen" type="number" min="1" max="40" inputmode="numeric">
+          <div class="row" style="margin-top:10px"><button class="go" id="rotMake">Make the rotation</button><button id="rotPrintBtn">Print</button></div>
+          <p class="mute" id="rotMsg" style="margin:8px 0 0"></p></div>
+      </div>
+      <div class="scroll" style="margin-top:10px"><table class="rot" id="rotTable"></table></div>
+      <div id="rotLoad" class="mute" style="margin-top:8px"></div>
+    </div>
+    <div class="card">
+      <h2>Coverage</h2>
+      <p class="mute" style="margin-top:0">Every robot in every match, with the scout planned for it. A match counts as due once it has an official score or a later match has been scanned.</p>
+      <div class="legend"><span class="c-ok" style="background:light-dark(#e1f1e6,#173323);color:var(--deep)">Scanned</span><span style="background:light-dark(#e6eefc,#18233a);color:var(--blue)">Scanned, by someone else</span><span style="background:light-dark(#fde3e1,#3a1714);color:var(--red)">Missing</span><span class="mute">Not played yet</span></div>
+      <div id="covSum"></div>
+      <label class="chk" style="font-size:16px;min-height:0"><input type="checkbox" id="covMissOnly"> Only matches with something missing</label>
+      <div class="scroll" style="max-height:70vh;margin-top:6px"><table class="cov" id="covTable"></table></div>
+    </div>
+    <div class="card">
+      <h2>Most accurate scouts</h2>
+      <p class="mute" style="margin-top:0">Compares each alliance's scouted points with the official score, then works out how much of each gap belongs to each scout, the same way OPR splits an alliance score among three robots. <b>vs. others</b> is how many more points (+) or fewer (−) a scout's robot is off by in a match than the average scout; lowest is best. <b>Avg gap</b> is the plain average gap of the alliances they scouted, before sharing it out. Fouls and luck add noise, so trust it more as alliances pile up.</p>
+      <div id="sacc"></div>
+    </div>
+    <div id="rotPrint"></div>
+  </div>
   <div id="t-data" class="hide">
     <div class="grid2">
       <div class="card"><h2>Export</h2><p class="mute" style="margin-top:0"><b>Match data:</b> one row per team per match, every field, plus the team's OPR.</p>
@@ -532,10 +574,10 @@ function toast(msg) {
   const t = document.createElement('div'); t.className = 'toast'; t.textContent = msg;
   document.body.appendChild(t); setTimeout(() => t.remove(), 2600);
 }
-function ask(msg, yes, then) {
+function ask(msg, yes, then, alt, altThen) { // alt: an optional second choice
   const m = document.createElement('div'); m.className = 'modal';
-  m.innerHTML = `<div class="card"><p style="font-size:18px;margin-top:0">${esc(msg)}</p><div class="row" style="justify-content:flex-end"><button data-a="n">Cancel</button><button class="go" data-a="y">${esc(yes)}</button></div></div>`;
-  m.addEventListener('click', e => { const a = e.target.dataset.a; if (a || e.target === m) { m.remove(); if (a === 'y') then(); } });
+  m.innerHTML = `<div class="card"><p style="font-size:18px;margin-top:0">${esc(msg)}</p><div class="row" style="justify-content:flex-end"><button data-a="n">Cancel</button>${alt ? `<button data-a="b">${esc(alt)}</button>` : ''}<button class="go" data-a="y">${esc(yes)}</button></div></div>`;
+  m.addEventListener('click', e => { const a = e.target.dataset.a; if (a || e.target === m) { m.remove(); if (a === 'y') then(); if (a === 'b') altThen(); } });
   document.body.appendChild(m); m.querySelector('[data-a=y]').focus();
 }
 
@@ -1047,7 +1089,7 @@ function importText(text, how) {
   logLine(`<span class="tag ok">${how}</span> <b>${esc(d.scout)}</b>${d.part ? ' code ' + esc(d.part) : ''}: ${sum}`);
   toast(`${d.scout}: ${sum}`);
   if (navigator.vibrate) navigator.vibrate(80);
-  scanSound(true); renderHubCount(); renderBak(); return true;
+  scanSound(true); renderHubCount(); renderBak(); if (state.tab === 'scan') renderMissing(); return true;
 }
 function importPre(text, how) {
   let d; try { d = decodePre(text); } catch (e) { logLine(`<span class="tag">Not added</span> ${esc(e.message)}`); scanSound(false); return false; }
@@ -1074,13 +1116,15 @@ function renderHubCount() { const n = Object.keys(hub).length, t = new Set(Objec
 function renderHub() {
   renderHubCount();
   document.querySelectorAll('#hubTabs button').forEach(b => b.setAttribute('aria-pressed', b.dataset.t === (state.tab === 'team' ? 'teams' : state.tab)));
-  ['join','event','scan','teams','team','plan','matches','data'].forEach(t => $('t-' + t).classList.toggle('hide', t !== state.tab));
+  ['join','event','scan','teams','team','plan','matches','scouts','data'].forEach(t => $('t-' + t).classList.toggle('hide', t !== state.tab));
   $('dropWorst').checked = !!settings.dropWorst;
   if (state.tab === 'join') renderJoin();
   if (state.tab === 'event') renderEvent();
   if (state.tab === 'teams') renderTeams();
   if (state.tab === 'team') renderTeam();
   if (state.tab === 'matches') renderMatches();
+  if (state.tab === 'scouts') renderScouts();
+  if (state.tab === 'scan') renderMissing();
   if (state.tab === 'plan') renderPlan();
   if (state.tab === 'data') { renderBak(); renderCloud(); }
 }
@@ -1617,6 +1661,139 @@ function renderAccuracy() {
 $('accTable').addEventListener('click', e => { const a = e.target.closest('[data-goteam]'); if (a) { e.preventDefault(); openTeam(+a.dataset.goteam); } });
 function openTeam(t) { state.team = t; state.tab = 'team'; renderHub(); scrollTo(0, 0); }
 
+/* ---------- scouts: who scouts when, coverage, and accuracy by scout ----------
+   roster = {names:[...], len: matches per shift, shifts:[{from, to, names:[six, by station]}]}
+   A shift covers every scheduled match numbered from..to. Names are compared ignoring case and a " (hub)" tag. */
+const K_ROSTER = 'scout.roster';
+let roster = load(K_ROSTER, {names:[], len:6, shifts:[]});
+const normName = s => clean(s).replace(/\s*\(hub\)$/i, '').replace(/\s+/g, ' ').toLowerCase();
+const hubMatchNos = () => (sched.hub?.rows || []).map(r => r[0]).sort((a, b) => a - b);
+const shiftOf = m => roster.shifts.find(s => m >= s.from && m <= s.to);
+const plannedFor = (m, i) => shiftOf(m)?.names[i] || '';
+// a match is due once it has an official score, or a later-numbered match has reached the hub
+function dueSet() {
+  const s = sched.hub, last = Math.max(0, ...Object.values(hub).map(r => r.match));
+  return new Set((s?.rows || []).filter(r => s.scores?.[r[0]] || r[0] <= last).map(r => r[0]));
+}
+function makeRotation(keepPlayed) {
+  const names = [...new Set(roster.names.map(n => clean(n)).filter(Boolean))], ms = hubMatchNos(), len = Math.max(1, roster.len | 0);
+  if (!ms.length) return 'Load the match schedule on the Event tab first.';
+  if (!names.length) return 'Add the scouts\' names first.';
+  const due = dueSet(), kept = keepPlayed ? roster.shifts.filter(s => ms.some(m => m >= s.from && m <= s.to && due.has(m))) : [];
+  const start = kept.length ? Math.max(...kept.map(s => s.to)) : -Infinity, rest = ms.filter(m => m > start);
+  const tally = Object.fromEntries(names.map(n => [normName(n), {n:0, last:-9, stn:-1}]));
+  kept.forEach((s, k) => s.names.forEach((n, i) => { const o = tally[normName(n)]; if (o) { o.n++; o.last = k; o.stn = i; } }));
+  const shifts = [...kept];
+  for (let i = 0; i < rest.length; i += len) {
+    const k = shifts.length, block = rest.slice(i, i + len), restBreak = names.length >= 12;
+    const pick = names.map((n, idx) => ({n, idx, o:tally[normName(n)]}))
+      .sort((a, b) => (restBreak && (a.o.last === k - 1) - (b.o.last === k - 1)) || a.o.n - b.o.n || a.o.last - b.o.last || (a.idx + k) % names.length - (b.idx + k) % names.length)
+      .slice(0, 6);
+    // stations: give each person one they didn't just have, rotating through all six
+    const six = Array(6).fill('');
+    pick.sort((a, b) => a.idx - b.idx).forEach((p, j) => {
+      let st = (j + k) % 6; for (let t = 0; t < 6 && (six[st] || st === p.o.stn); t++) st = (st + 1) % 6;
+      if (six[st]) st = six.indexOf('');
+      six[st] = p.n; p.o.n++; p.o.last = k; p.o.stn = st;
+    });
+    shifts.push({from:block[0], to:block[block.length - 1], names:six});
+  }
+  roster.names = names; roster.shifts = shifts; save(K_ROSTER, roster);
+  return names.length < 6 ? `Only ${names.length} scouts, so some stations are left empty.` : `${shifts.length} shifts of ${len} matches${kept.length ? `; the ${kept.length} already under way were kept` : ''}.`;
+}
+function renderScouts() { renderRotation(); renderCoverage(); renderScoutAcc(); }
+function renderRotation() {
+  if (document.activeElement !== $('rosterNames')) $('rosterNames').value = roster.names.join('\n');
+  if (document.activeElement !== $('shiftLen')) $('shiftLen').value = roster.len || 6;
+  const names = roster.names, sh = roster.shifts;
+  if (!sh.length) { $('rotTable').innerHTML = ''; $('rotLoad').textContent = sched.hub ? '' : 'Load the match schedule on the Event tab, then make the rotation.'; return; }
+  const due = dueSet(), opts = cur => `<option value=""></option>` + [...new Set([...names, cur].filter(Boolean))].map(n => `<option${n === cur ? ' selected' : ''}>${esc(n)}</option>`).join('');
+  $('rotTable').innerHTML = `<thead><tr><th class="l">Matches</th>${STS.map((x, i) => `<th class="${stnColor(i) === 'R' ? 'r' : 'b'}" style="text-align:left">${x}</th>`).join('')}</tr></thead><tbody>` +
+    sh.map((s, k) => `<tr${[...due].some(m => m >= s.from && m <= s.to) ? ' style="opacity:.6"' : ''}><td class="l"><b>${s.from === s.to ? s.from : s.from + '–' + s.to}</b></td>${s.names.map((n, i) => `<td class="l"><select data-k="${k}" data-i="${i}" aria-label="Matches ${s.from} to ${s.to}, ${STN[i]}">${opts(n)}</select></td>`).join('')}</tr>`).join('') + '</tbody>';
+  const cnt = {}; sh.forEach(s => s.names.forEach(n => { if (n) cnt[n] = (cnt[n] || 0) + 1; }));
+  $('rotLoad').innerHTML = 'Shifts each: ' + names.map(n => `${esc(n)} <b>${cnt[n] || 0}</b>`).join(' · ') + (Object.keys(cnt).some(n => !names.includes(n)) ? ' · <span class="tag">some names in the table are not on the list</span>' : '');
+}
+$('rotMake').addEventListener('click', () => {
+  roster.names = $('rosterNames').value.split('\n').map(clean).filter(Boolean); roster.len = Math.max(1, Math.min(40, parseInt($('shiftLen').value, 10) || 6));
+  const go = keep => { $('rotMsg').textContent = makeRotation(keep); renderScouts(); };
+  if (roster.shifts.length && dueSet().size) ask('Matches have started. Keep the shifts already under way and redo only the rest, or redo the whole rotation?', 'Keep played shifts', () => go(true), 'Redo all', () => go(false));
+  else if (roster.shifts.length) ask('Replace the current rotation?', 'Replace', () => go(false));
+  else go(false);
+});
+$('rosterNames').addEventListener('change', () => { roster.names = $('rosterNames').value.split('\n').map(clean).filter(Boolean); save(K_ROSTER, roster); renderRotation(); });
+$('shiftLen').addEventListener('change', () => { roster.len = Math.max(1, Math.min(40, parseInt($('shiftLen').value, 10) || 6)); save(K_ROSTER, roster); });
+$('rotTable').addEventListener('change', e => { const sel = e.target.closest('select'); if (!sel) return; roster.shifts[+sel.dataset.k].names[+sel.dataset.i] = sel.value; save(K_ROSTER, roster); renderRotation(); renderCoverage(); });
+$('rotPrintBtn').addEventListener('click', () => {
+  if (!roster.shifts.length) return toast('Make the rotation first');
+  const by = {}; roster.shifts.forEach(s => s.names.forEach((n, i) => { if (n) (by[n] ||= []).push(`${s.from}–${s.to} ${STS[i]}`); }));
+  $('rotPrint').innerHTML = `<h2>Scouting shifts${sched.hub?.event ? ' · ' + esc(sched.hub.event) : ''}</h2><table><tr><th>Matches</th>${STN.map(x => `<th>${x}</th>`).join('')}</tr>` +
+    roster.shifts.map(s => `<tr><td><b>${s.from}–${s.to}</b></td>${s.names.map(n => `<td>${esc(n)}</td>`).join('')}</tr>`).join('') + `</table><h2>By scout</h2><table>` +
+    Object.keys(by).sort((a, b) => a.localeCompare(b)).map(n => `<tr><td><b>${esc(n)}</b></td><td>${by[n].join(' · ')}</td></tr>`).join('') + '</table>';
+  document.body.classList.add('prot'); window.print(); setTimeout(() => document.body.classList.remove('prot'), 500);
+});
+// one cell per robot per match: ok (scanned), sub (scanned, by someone not planned), miss (due, nothing), todo
+function coverage() {
+  const s = sched.hub, due = dueSet();
+  return (s?.rows || []).slice().sort((a, b) => a[0] - b[0]).map(r => ({m:r[0], due:due.has(r[0]), cells:r.slice(1, 7).map((t, i) => {
+    const rec = hub[r[0] + '-' + t], plan = plannedFor(r[0], i);
+    const st = rec ? (plan && normName(rec.scout) !== normName(plan) ? 'sub' : 'ok') : due.has(r[0]) ? 'miss' : 'todo';
+    return {t, i, plan, by:rec?.scout || '', st};
+  })}));
+}
+function renderCoverage() {
+  const cov = coverage(), dueRows = cov.filter(r => r.due), cells = dueRows.flatMap(r => r.cells), miss = cells.filter(c => c.st === 'miss');
+  if (!cov.length) { $('covSum').innerHTML = '<p class="mute">Load the match schedule on the Event tab first.</p>'; $('covTable').innerHTML = ''; return; }
+  const per = {}; miss.forEach(c => { const n = c.plan || '(nobody planned)'; per[n] = (per[n] || 0) + 1; });
+  $('covSum').innerHTML = `<p style="margin-top:0">${dueRows.length ? `<b>${cells.length - miss.length}</b> of <b>${cells.length}</b> robots scanned in the <b>${dueRows.length}</b> matches due.` : 'No matches due yet.'}${miss.length ? ' Missing by planned scout: ' + Object.entries(per).sort((a, b) => b[1] - a[1]).map(([n, k]) => `${esc(n)} <b>${k}</b>`).join(' · ') : ''}</p>`;
+  const nextM = cov.find(r => !r.due)?.m, rows = $('covMissOnly').checked ? cov.filter(r => r.cells.some(c => c.st === 'miss')) : cov;
+  $('covTable').innerHTML = `<thead><tr><th class="l">Match</th>${STS.map((x, i) => `<th class="${stnColor(i) === 'R' ? 'r' : 'b'}">${x}</th>`).join('')}</tr></thead><tbody>` +
+    rows.map(r => `<tr${r.m === nextM ? ' class="now"' : ''}><td class="l"><b>${r.m}</b></td>${r.cells.map(c => `<td class="c-${c.st}" title="${esc(`${STN[c.i]} · team ${c.t}${c.plan ? ' · planned: ' + c.plan : ''}${c.by ? ' · scanned from: ' + c.by : ''}`)}">${c.t}<br><span style="font-size:12px">${esc(c.st === 'sub' ? c.by : c.plan || c.by || '')}</span></td>`).join('')}</tr>`).join('') + '</tbody>';
+}
+$('covMissOnly').addEventListener('change', renderCoverage);
+// on the Scan tab: what the lead scout still needs to collect, newest first
+function renderMissing() {
+  const miss = coverage().filter(r => r.due).reverse().flatMap(r => r.cells.filter(c => c.st === 'miss').map(c => ({m:r.m, ...c})));
+  $('missCard').classList.toggle('hide', !sched.hub);
+  $('missList').innerHTML = !miss.length ? '<p class="mute" style="margin:0">Nothing missing from the matches played so far.</p>'
+    : `<p style="margin:0">${miss.slice(0, 12).map(c => `<span class="tag" style="display:inline-block;margin:2px">${c.m} ${STS[c.i]}${c.plan ? ' · ' + esc(c.plan) : ''}</span>`).join(' ')}${miss.length > 12 ? ` <span class="mute">and ${miss.length - 12} more (Scouts tab)</span>` : ''}</p>`;
+}
+/* Accuracy by scout. For each alliance checked, gap = scouted - official. Each scout gets a share, found by
+   least squares like OPR: |gap| ~ base + sum of the three scouts' miss, and gap ~ base + sum of their lean
+   (over or under counting). The shared base soaks up fouls; ridge (lambda 2) keeps scouts with few alliances
+   near the average. */
+function solveRidge(rows, y, n, lambda) {
+  const N = n + 1, A = [...Array(N)].map(() => Array(N).fill(0)), b = Array(N).fill(0);
+  rows.forEach((ids, r) => { const x = [N - 1, ...ids]; x.forEach(i => { b[i] += y[r]; x.forEach(j => A[i][j]++); }); });
+  for (let i = 0; i < n; i++) A[i][i] += lambda;
+  for (let c = 0; c < N; c++) { // Gaussian elimination with partial pivoting
+    let p = c; for (let r = c + 1; r < N; r++) if (Math.abs(A[r][c]) > Math.abs(A[p][c])) p = r;
+    [A[c], A[p]] = [A[p], A[c]]; [b[c], b[p]] = [b[p], b[c]]; if (Math.abs(A[c][c]) < 1e-9) continue;
+    for (let r = 0; r < N; r++) if (r !== c) { const f = A[r][c] / A[c][c]; for (let j = c; j < N; j++) A[r][j] -= f * A[c][j]; b[r] -= f * b[c]; }
+  }
+  return b.map((v, i) => Math.abs(A[i][i]) < 1e-9 ? 0 : v / A[i][i]);
+}
+function scoutAccuracy() {
+  const acc = accuracy(); if (!acc.length) return null;
+  const ids = {}, shown = {}, rows = acc.map(x => x.scouts.map(sc => { const k = normName(sc) || '?'; shown[k] ||= clean(sc).replace(/\s*\(hub\)$/i, '') || '?'; return ids[k] ??= Object.keys(ids).length; }));
+  const n = Object.keys(ids).length, miss = solveRidge(rows, acc.map(x => Math.abs(x.diff)), n, 2), lean = solveRidge(rows, acc.map(x => x.diff), n, 2);
+  const stat = Object.keys(ids).map(k => ({name:shown[k], i:ids[k], n:0, flags:0, gap:0}));
+  acc.forEach((x, r) => new Set(rows[r]).forEach(i => { stat[i].n++; stat[i].flags += x.flag; stat[i].gap += Math.abs(x.diff); }));
+  // shown compared with the average scout: below zero is better than average
+  const avg = (v, w) => stat.reduce((a, s) => a + v[s.i] * s.n, 0) / stat.reduce((a, s) => a + s.n, 0), mM = avg(miss), mL = avg(lean);
+  stat.forEach(s => { s.gap /= s.n; s.miss = miss[s.i] - mM; s.lean = lean[s.i] - mL; });
+  return {alliances:acc.length, list:stat.sort((a, b) => (b.n >= 3) - (a.n >= 3) || a.miss - b.miss)};
+}
+function renderScoutAcc() {
+  const r = scoutAccuracy();
+  if (!r) { $('sacc').innerHTML = `<p class="mute">${oprMatches() ? 'No played alliance has all three robots scouted yet.' : 'Needs official scores: load the schedule again (Event tab) after matches are played.'}</p>`; return; }
+  const ranked = r.list.filter(s => s.n >= 3), few = r.list.filter(s => s.n < 3);
+  const leanTxt = l => Math.abs(l) < 2 ? '' : l > 0 ? `<span class="tag">counts high, +${l.toFixed(0)}</span>` : `<span class="tag">counts low, ${l.toFixed(0)}</span>`;
+  $('sacc').innerHTML = `<p style="margin-top:0">From <b>${r.alliances}</b> alliances with all three robots scouted.</p>` + (ranked.length ? `<div class="scroll"><table><thead><tr><th>#</th><th class="l">Scout</th><th>Alliances</th><th>vs. others</th><th>Avg gap</th><th class="l">Leans</th><th>Flagged</th></tr></thead><tbody>` +
+    ranked.map((s, k) => `<tr><td>${k + 1}</td><td class="l">${k === 0 ? '<b>' + esc(s.name) + '</b> <span class="tag ok">most accurate</span>' : esc(s.name)}</td><td>${s.n}</td><td><b>${s.miss > 0 ? '+' : ''}${s.miss.toFixed(1)}</b></td><td>${s.gap.toFixed(1)}</td><td class="l">${leanTxt(s.lean)}</td><td>${s.flags || ''}</td></tr>`).join('') + '</tbody></table></div>' : '') +
+    (few.length ? `<p class="mute">Not ranked yet (fewer than 3 alliances): ${few.map(s => esc(s.name)).join(', ')}.</p>` : '') +
+    '<p class="mute"><b>Leans</b> shows a scout who usually counts more or less than happened, compared with the other scouts. <b>Flagged</b> is how many of their alliances were off by more than 12 points or 20%.</p>';
+}
+
 /* ---------- match preview and compare ---------- */
 const preShort = t => { const r = preHub[t]; if (!r) return ''; return ['drive', 'levels', 'park'].map(id => { const f = P.find(x => x.id === id); return f ? preTxt(f, r.v[id]) : ''; }).filter(Boolean).join(' · '); };
 function renderPlan() {
@@ -1726,7 +1903,7 @@ $('preCsvDl').addEventListener('click', () => saveText(preCsv(), 'prescout-' + G
 const n2 = x => String(x).padStart(2, '0');
 function backupData(kind) {
   const base = {app:'scout-frc-backup', v:2, kind, game:GAME.id, at:new Date().toISOString()};
-  return kind === 'hub' ? {...base, hub, pre:preHub, picks, sched:sched.hub, teams:teamsDB.hub, ourTeam:settings.ourTeam || ''}
+  return kind === 'hub' ? {...base, hub, pre:preHub, picks, sched:sched.hub, teams:teamsDB.hub, ourTeam:settings.ourTeam || '', roster}
     : {...base, phone, pre:preP, sched:sched.phone, teams:teamsDB.phone, scout:settings.scout || '', station:settings.station ?? null};
 }
 const lastBak = kind => Math.max(settings['bak_' + kind] || 0, AUTO.state(kind) === 'on' ? settings['auto_' + kind] || 0 : 0);
@@ -1771,7 +1948,7 @@ const AUTO = (() => {
   };
 })();
 // every save of scouting data marks the matching backup as needing a rewrite
-const HUB_KEYS = [K_HUB, K_PRE_H, K_PICK, K_SCHED, K_TEAMS], PHONE_KEYS = [K_PHONE, K_PRE_P, K_SCHED, K_TEAMS];
+const HUB_KEYS = [K_HUB, K_PRE_H, K_PICK, K_SCHED, K_TEAMS, 'scout.roster'], PHONE_KEYS = [K_PHONE, K_PRE_P, K_SCHED, K_TEAMS];
 onSave = k => { if (HUB_KEYS.includes(k)) AUTO.dirty('hub'); if (PHONE_KEYS.includes(k)) AUTO.dirty('phone'); };
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') AUTO.flush(); });
 
@@ -1829,7 +2006,7 @@ $('bakFile').addEventListener('change', async e => {
     if (a !== 'merge' && a !== 'replace') return;
     if (to === 'hub') {
       const got = rescue ? Date.now() : 0; // records rescued from a phone are new to the hub, so not yet in a hub backup
-      if (a === 'replace') { hub = bm; preHub = bp; picks = d.picks || {}; sched.hub = d.sched || null; teamsDB.hub = d.teams || null; }
+      if (a === 'replace') { hub = bm; preHub = bp; picks = d.picks || {}; sched.hub = d.sched || null; teamsDB.hub = d.teams || null; if (d.roster) roster = d.roster; }
       else {
         Object.entries(bm).forEach(([k, r]) => { if (newer(hub, k, r)) { delete r.sent; r.got = got; hub[k] = r; } });
         Object.entries(bp).forEach(([t, r]) => { if (newer(preHub, t, r)) { delete r.sent; r.got = got; preHub[t] = r; } });
@@ -1838,9 +2015,10 @@ $('bakFile').addEventListener('change', async e => {
           if (!sched.hub && d.sched) sched.hub = d.sched;
           if (!teamsDB.hub && d.teams) teamsDB.hub = d.teams;
           if (!settings.ourTeam && d.ourTeam) settings.ourTeam = d.ourTeam;
+          if (!roster.shifts.length && d.roster) roster = d.roster;
         }
       }
-      save(K_HUB, hub); save(K_PRE_H, preHub); save(K_PICK, picks); save(K_SCHED, sched); save(K_TEAMS, teamsDB); save(K_SET, settings);
+      save(K_HUB, hub); save(K_PRE_H, preHub); save(K_PICK, picks); save(K_SCHED, sched); save(K_TEAMS, teamsDB); save(K_SET, settings); save(K_ROSTER, roster);
       renderHub();
     } else {
       if (a === 'replace') { phone = bm; preP = bp; sched.phone = d.sched || null; teamsDB.phone = d.teams || null; }
@@ -1886,12 +2064,20 @@ $('demoHub').addEventListener('click', () => {
   // follows the loaded schedule (first 30 matches) when there is one
   const plan = sched.hub ? sched.hub.rows.slice(0, 30) : [...Array(30)].map((_, i) => [i + 1, ...[...DEMO_TEAMS].sort(() => Math.random() - .5).slice(0, 6)]);
   const skill = {}, scouts = ['Ava','Ben','Cole','Dee','Eli','Fay'];
-  plan.forEach(([m, ...six]) => six.forEach((t, i) => {
+  if (!roster.shifts.length) { // a sample rotation of nine scouts, so the Scouts tab has something to show
+    const keep = sched.hub; if (!keep) sched.hub = {rows:plan};
+    roster.names = ['Ava','Ben','Cole','Dee','Eli','Fay','Gus','Hana','Ivy']; roster.len = 5; makeRotation(false); sched.hub = keep;
+  }
+  const truth = {}; // what really happened, for the made-up official scores
+  plan.forEach(([m, ...six], mi) => six.forEach((t, i) => {
     skill[t] ??= .2 + Math.random() * .8;
-    const r = fakeMatch(m, t, skill[t]); r.color = stnColor(i); r.scout = scouts[i]; hub[key(r)] = r;
+    const r = fakeMatch(m, t, skill[t]); r.color = stnColor(i); r.scout = plannedFor(m, i) || scouts[i]; truth[key(r)] = score(r).total;
+    if (mi > 3 && Math.random() < .03) return; // a few robots nobody scanned
+    if (r.scout === 'Gus') ['tL4','tL3','tL2','tL1','net','proc'].forEach(f => { r.v[f] = Math.max(0, r.v[f] + Math.round((Math.random() - .25) * 4)); }); // Gus guesses
+    hub[key(r)] = r;
   }));
   if (!sched.hub || sched.hub.src === 'made-up sample data') { // never overwrite a real event's scores
-    const tot = (m, t) => { const r = hub[m + '-' + t]; return r ? score(r).total : 0; };
+    const tot = (m, t) => truth[m + '-' + t] ?? 0;
     const rows = plan.map(([m, ...six]) => [m, ...six, ...[six.slice(0, 3), six.slice(3)].map(a => a.reduce((s, t) => s + tot(m, t), 0) + Math.round(Math.random() * 8))]);
     sched.hub = {event:'sample', rows:rows.map(r => r.slice(0, 7)), scores:Object.fromEntries(rows.map(r => [r[0], [r[7], r[8]]])), src:'made-up sample data', at:Date.now()};
     save(K_SCHED, sched);

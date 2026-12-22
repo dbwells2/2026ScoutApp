@@ -28,6 +28,10 @@ Phones have a **Pre** mode: one page per team (drive, weight, size, auto, what i
 - **Teams:** rankings with avg pts, OPR, official rank (with a TBA key), driver and defense ratings, pick list tags and Picked marks.
 - **Preview:** a match's six robots side by side with predicted scores; set **Our team** to jump between your matches. **Compare** puts any teams side by side.
 - **Matches:** the **Scouting check** compares each alliance's scouted points with the official score and flags big gaps, with a per-scout summary.
+- **Scouts:**
+  - **Who scouts when:** type everyone's name and the matches per shift, and the hub builds the rotation from the match schedule. Shifts are shared evenly, people move between stations, and with 12 or more scouts nobody works two shifts in a row. Tap a name to swap someone, and **Print** a sheet for the scouting area. Remaking it after matches start can keep the shifts already under way.
+  - **Coverage:** every robot in every match: green when scanned, blue when scanned from someone other than the planned scout, red when missing. The **Scan** tab also lists what is still missing, with the scout's name, after each sweep.
+  - **Most accurate scouts:** splits each alliance's gap from the official score among its three scouts, the way OPR splits a score among robots, and ranks scouts by it. It also flags scouts who count high or low.
 - **Data:** CSV exports (matches, teams, pre-scouting) and **Backup**.
 
 ## Cloud sync (Google Sheet)
