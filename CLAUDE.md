@@ -51,7 +51,7 @@ Search for these section markers (`/* ---------- name ---------- */`):
 - **THE GAME** (near the top of the script): `GAME.fields` (match fields), `GAME.pre.fields` (pre-scouting), `GAME.periods`, `GAME.id`, `GAME.prev`. The only part that changes each season. Field types: `counter`, `check`, `choice`, `rating`, `faces` (pre-scouting also `multi`, `number`, `text`). `pts` drives the point estimate.
 - **helpers**: `load`/`save` (localStorage JSON; `save` triggers auto-backup and cloud sync), `score(r)`.
 - **compact text format for QR**: `encodeRow`, `decode`, `packCodes` (splits rows across several codes at a size limit).
-- **views**, **scout home**, **pre-scouting**, **scouting sheet** (built from `GAME`), **QR view**.
+- **views**, **scout home**, **pre-scouting**, **robot photos**, **scouting sheet** (built from `GAME`), **QR view**.
 - **HUB**: tabs Join, Event (schedule, team list, send to phones), Scan, Teams (averages, OPR), Preview, Matches, Scouts, Data.
 - **scouts**: rotation planner, coverage grid, scout accuracy (ridge regression against official scores).
 - **match preview and compare**.
@@ -65,6 +65,7 @@ Shared helpers worth knowing: `ask(msg, yes, then, alt, altThen)` (confirm dialo
 Everything lives in the browser's localStorage. Keys:
 - `scout.<GAME.id>.phone` and `scout.<GAME.id>.hub`: match records keyed `match-team`. Each record: `{match, team, color, v:{field values}, ts, comment, scout, sent?, renamed?}`.
 - `scout.<GAME.id>.prePhone` and `scout.<GAME.id>.preHub` (capital H): pre-scouting, keyed by team.
+- Robot photos: IndexedDB database `scout-photos`, store `p`, keys `hub|<team>.<id>` or `phone|<team>.<id>`, values `{team, id, ts, by, data (JPEG data URL), got?}`. Kept in IndexedDB because localStorage holds only about 5 MB. The `PH` object in the **robot photos** section loads them all into memory at startup so backup files can include them. They travel only in backup files (`photos` array), never in QR codes or cloud sync.
 - `scout.schedule` `{hub, phone}`, `scout.teams` `{hub, phone}`, `scout.picks`, `scout.roster`, `scout.settings`, `scout.cloud` (hub only: sheet link and password).
 
 Uninstalling the app does not clear this data; the browser keeps it per site. The **Start a new event** button does.

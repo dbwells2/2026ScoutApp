@@ -34,6 +34,8 @@ Installs as an app (Chrome: ⋮ → Install app; Safari: Share → Add to Home S
 ## Pre-scouting
 Phones have a **Pre** mode: one page per team (drive, weight, size, auto, what it scores, endgame, comments), filled in from video, the pits or an earlier event. Its QR code holds many teams and is scanned on the hub's **Scan** tab like match codes. The hub shows it on each team's page, where it can also be filled in or fixed, and in **Compare**.
 
+**Robot photos:** up to 4 per team, with **Take photo** (camera) or **Choose picture** (a saved photo or screenshot), on the phone's pre-scouting page or on the hub's team page (handy with a tablet in the pits). Tap a photo to see it full size. Photos are much too big for QR codes, so a phone's photos reach the hub in its backup file: on the phone, **Save backup file** (bottom of the Pre screen); send the file to the hub (USB cable, Google Drive, Nearby Share or AirDrop); on the hub, **Data → Load backup file**. Loading the same file twice doesn't duplicate anything. Hub backups include photos too. Photos are shrunk to about 60–120 KB each. Cloud sync does not carry photos.
+
 ## Hub tabs
 - **Teams:** rankings with avg pts, OPR, official rank (with a TBA key), driver and defense ratings, pick list tags and Picked marks.
 - **Preview:** a match's six robots side by side with predicted scores; set **Our team** to jump between your matches. **Compare** puts any teams side by side.

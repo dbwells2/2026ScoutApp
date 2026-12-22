@@ -115,6 +115,13 @@ th.r{color:var(--red)}th.b{color:var(--blue)}
 .toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:#13201a;color:#fff;padding:12px 18px;border-radius:12px;z-index:20;max-width:92vw;box-shadow:0 6px 20px rgba(0,0,0,.25)}
 .modal{position:fixed;inset:0;background:rgba(0,0,0,.45);display:grid;place-items:center;z-index:30;padding:16px}
 .modal .card{max-width:420px;width:100%}
+.photos{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+.photos figure{position:relative;margin:0}
+.photos img{display:block;width:120px;height:90px;object-fit:cover;border-radius:10px;border:1px solid var(--line);cursor:zoom-in}
+.photos figure button{position:absolute;top:4px;right:4px;min-height:32px;width:32px;padding:0;border-radius:50%;background:rgba(0,0,0,.6);color:#fff;border:0;font-size:20px;line-height:1}
+.phbtn{display:inline-flex;align-items:center;min-height:44px;border-radius:10px;border:1px solid var(--line);background:var(--card);padding:0 14px;cursor:pointer;font-weight:600}
+.phbtn:focus-within{outline:3px solid var(--deep);outline-offset:2px}
+.phbig{max-width:min(96vw,1000px);max-height:88vh;border-radius:10px}
 .chart{display:block;width:100%;max-width:760px;height:auto;margin:4px 0 12px}
 .chart .cb{fill:var(--deep)}.chart .cb:hover{opacity:.8}
 .chart .ax{stroke:var(--line);stroke-width:1}.chart .avg{stroke:var(--mute);stroke-width:1.5;stroke-dasharray:4 4}
@@ -224,6 +231,8 @@ dl.pre{display:grid;grid-template-columns:max-content 1fr;gap:4px 14px;margin:0 
 <section id="v-preentry" class="hide">
   <p id="preName" class="fl" style="margin:0 0 10px"></p>
   <div class="grid2" id="preForm"></div>
+  <div class="card"><h3 style="margin-top:0">Robot photos</h3><div id="prePhotos"></div>
+    <p class="mute" style="margin-bottom:0">Photos are too big for QR codes. They go to the hub in this phone's backup file: at the bottom of the Pre screen, <b>Save backup file</b>, send the file to the hub (USB cable, Google Drive, Nearby Share or AirDrop), then on the hub <b>Data → Load backup file</b>.</p></div>
   <button class="go wide" id="preDone">Done</button>
 </section>
 
@@ -400,6 +409,7 @@ dl.pre{display:grid;grid-template-columns:max-content 1fr;gap:4px 14px;margin:0 
     <div class="card">
       <h2>Pre-scouting</h2>
       <div id="teamPre"></div>
+      <div id="teamPhotos" style="margin:12px 0"></div>
       <details id="teamPreEdit"><summary>Edit pre-scouting on this hub</summary><div class="grid2" id="hubPreForm" style="margin-top:10px"></div></details>
     </div>
   </div>
@@ -989,7 +999,7 @@ function renderPreHome() {
   $('preCount').textContent = rows.length ? `(${rows.length})` : '';
   $('preQrBtn').textContent = fresh ? `Show QR code (${fresh} new)` : 'Show QR code';
   $('preList').innerHTML = rows.length ? rows.map(r => `<div class="item"><span class="dot"></span>
-    <div class="t" data-pt="${r.team}"><b>Team ${r.team}${phoneName(r.team) ? ' · ' + esc(phoneName(r.team)) : ''}</b><span class="mute">${preFilled(r)} of ${P.length} filled in${r.v.drive ? ' · ' + esc(preTxt(P.find(f => f.id === 'drive'), r.v.drive)) : ''}</span></div>
+    <div class="t" data-pt="${r.team}"><b>Team ${r.team}${phoneName(r.team) ? ' · ' + esc(phoneName(r.team)) : ''}</b><span class="mute">${preFilled(r)} of ${P.length} filled in${(n => n ? ` · ${n} photo${n === 1 ? '' : 's'}` : '')(PH.list('phone', r.team).length)}${r.v.drive ? ' · ' + esc(preTxt(P.find(f => f.id === 'drive'), r.v.drive)) : ''}</span></div>
     <span class="tag ${r.sent ? 'ok' : ''}">${r.sent ? 'sent' : 'new'}</span>
     <button data-pdel="${r.team}" aria-label="Delete team ${r.team}">&times;</button></div>`).join('')
     : '<p class="mute">No teams yet.</p>';
@@ -1005,7 +1015,7 @@ function openPre(t) {
   if (!preP[t]) { preP[t] = {team:t, ts:nowTs(), v:blankV(P), scout:settings.scout, sent:false}; save(K_PRE_P, preP); }
   state.edit = t; $('preTeam').value = ''; go('entry');
 }
-function renderPreEntry() { const r = preP[state.edit]; if (!r) { go('home'); return; } $('preName').textContent = phoneName(state.edit); fillForm($('preForm'), r); }
+function renderPreEntry() { const r = preP[state.edit]; if (!r) { go('home'); return; } $('preName').textContent = phoneName(state.edit); fillForm($('preForm'), r); renderPhotoSpots(); }
 $('preGetTeams').addEventListener('click', () => { $('pLog').innerHTML = ''; go('sched'); });
 bindForm($('preForm'), () => preP[state.edit], r => { r.ts = nowTs(); r.sent = false; r.scout = settings.scout || r.scout; save(K_PRE_P, preP); });
 $('preScout').addEventListener('input', e => { settings.scout = e.target.value; save(K_SET, settings); });
@@ -1025,6 +1035,75 @@ $('preQrBtn').addEventListener('click', () => {
   state.qrIdx = 0; go('qr');
 });
 $('preDone').addEventListener('click', () => go('home'));
+
+/* ---------- robot photos (pre-scouting) ----------
+   Photos are far too big for QR codes, so they travel in backup files: a phone's backup loaded on the hub
+   (Load backup file) brings its photos along. They are kept in IndexedDB, since localStorage holds only about 5 MB,
+   and shrunk to PHOTO_PX on the long side (about 60-120 KB each). A copy of all of them is kept in memory
+   so backup files can be written at once. Keys: `${team}.${id}`; records {team, id, ts, by, data, got?}. */
+const PHOTO_MAX = 4, PHOTO_PX = 960;
+const PH = (() => {
+  const mem = {hub:{}, phone:{}}; let dbp = null;
+  const db = () => dbp ||= new Promise((res, rej) => { const q = indexedDB.open('scout-photos', 1); q.onupgradeneeded = () => q.result.createObjectStore('p'); q.onsuccess = () => res(q.result); q.onerror = () => rej(q.error); });
+  const tx = async (fn) => { const d = await db(); return new Promise((res, rej) => { const t = d.transaction('p', 'readwrite'); fn(t.objectStore('p')); t.oncomplete = res; t.onerror = () => rej(t.error); }); };
+  const changed = where => { try { AUTO.dirty(where); renderBak(); } catch {} renderPhotoSpots(); };
+  return {
+    async init() {
+      try { const d = await db(); await new Promise(res => { const q = d.transaction('p').objectStore('p').openCursor();
+        q.onsuccess = () => { const c = q.result; if (!c) return res(); const [w, k] = String(c.key).split('|'); if (mem[w]) mem[w][k] = c.value; c.continue(); }; q.onerror = res; }); } catch {}
+      renderPhotoSpots();
+    },
+    list: (where, team) => Object.entries(mem[where]).filter(([, p]) => p.team === +team).map(([key, p]) => ({...p, key})).sort((a, b) => a.ts - b.ts),
+    count: where => Object.keys(mem[where]).length,
+    all: where => Object.values(mem[where]),
+    async add(where, team, data) {
+      const id = Date.now().toString(36) + Math.random().toString(36).slice(2, 5), k = team + '.' + id;
+      const rec = {team:+team, id, ts:nowTs(), by:settings.scout || (where === 'hub' ? 'hub' : 'scout'), data, got: where === 'hub' ? Date.now() : undefined};
+      mem[where][k] = rec; await tx(s => s.put(rec, where + '|' + k)); changed(where);
+    },
+    async del(where, k) { delete mem[where][k]; await tx(s => s.delete(where + '|' + k)); changed(where); },
+    // from a backup file: merge keeps what is here and adds the rest; replace swaps everything
+    async load(where, recs, replace, got = 0) {
+      const keep = replace ? {} : mem[where]; let n = 0;
+      (recs || []).forEach(p => { if (!p?.data || !(p.team > 0)) return; const k = p.team + '.' + p.id; if (keep[k]) return; keep[k] = {...p, got}; n++; });
+      mem[where] = keep;
+      await tx(s => { const r = IDBKeyRange.bound(where + '|', where + '|\uffff'); s.delete(r); Object.entries(keep).forEach(([k, p]) => s.put(p, where + '|' + k)); });
+      changed(where); return n;
+    },
+    async clear(where) { mem[where] = {}; await tx(s => s.delete(IDBKeyRange.bound(where + '|', where + '|\uffff'))); changed(where); }
+  };
+})();
+function shrinkPhoto(file) {
+  return new Promise((res, rej) => {
+    const img = new Image(), u = URL.createObjectURL(file);
+    img.onload = () => { const k = Math.min(1, PHOTO_PX / Math.max(img.width, img.height)), c = document.createElement('canvas');
+      c.width = Math.round(img.width * k); c.height = Math.round(img.height * k); c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+      URL.revokeObjectURL(u); res(c.toDataURL('image/jpeg', .72)); };
+    img.onerror = () => { URL.revokeObjectURL(u); rej(new Error('Could not read that picture')); };
+    img.src = u;
+  });
+}
+function photoHtml(where, team) {
+  const ps = PH.list(where, team), room = ps.length < PHOTO_MAX, at = `${where}|${team}`;
+  return `<div class="photos">${ps.map(p => `<figure><img src="${p.data}" alt="Team ${team} robot photo" data-phview="${where}|${p.key}"><button data-phdel="${where}|${p.key}" aria-label="Delete this photo">&times;</button></figure>`).join('')}
+    ${room ? `<label class="phbtn">Take photo<input type="file" accept="image/*" capture="environment" data-phadd="${at}" class="hide"></label><label class="phbtn">Choose picture<input type="file" accept="image/*" data-phadd="${at}" class="hide"></label>`
+      : `<span class="mute">${PHOTO_MAX} photos is the most per team; delete one to add another.</span>`}</div>`;
+}
+function renderPhotoSpots() {
+  if (state.edit != null && $('prePhotos') && preP[state.edit]) $('prePhotos').innerHTML = photoHtml('phone', state.edit);
+  if (state.team && $('teamPhotos')) $('teamPhotos').innerHTML = photoHtml('hub', state.team);
+  if (state.mode === 'pre' && state.view === 'home') renderPreHome();
+}
+document.addEventListener('change', async e => {
+  const inp = e.target.closest('[data-phadd]'); if (!inp) return;
+  const [where, team] = inp.dataset.phadd.split('|'), file = inp.files[0]; inp.value = ''; if (!file) return;
+  try { await PH.add(where, team, await shrinkPhoto(file)); toast('Photo saved'); } catch (err) { toast('Photo: ' + err.message); }
+});
+document.addEventListener('click', e => {
+  const d = e.target.closest('[data-phdel]'), v = e.target.closest('[data-phview]');
+  if (d) { const [where, k] = d.dataset.phdel.split('|'); ask('Delete this photo?', 'Delete', () => PH.del(where, k)); }
+  if (v) { const md = document.createElement('div'); md.className = 'modal'; md.innerHTML = `<img class="phbig" src="${v.getAttribute('src')}" alt="${esc(v.alt)}">`; md.addEventListener('click', () => md.remove()); document.body.appendChild(md); }
+});
 
 /* ---------- scouting sheet (built from GAME) ---------- */
 function hexSvg() {
@@ -1687,6 +1766,7 @@ function renderTeamPre() {
     : `<p class="mute" style="margin-top:0">By ${esc(r.scout)}, ${new Date(r.ts * 60000).toLocaleString([], {month:'short', day:'numeric', hour:'numeric', minute:'2-digit'})}</p><dl class="pre">` +
       P.map(f => { const x = preTxt(f, r.v[f.id]); return x ? `<dt>${esc(f.label.replace(/ \(driver station view\)/, ''))}</dt><dd style="${f.type === 'text' ? 'font-weight:400' : ''}">${esc(x)}</dd>` : ''; }).join('') + '</dl>';
   if ($('teamPreEdit').open) fillForm($('hubPreForm'), r || {v:blankV(P)});
+  renderPhotoSpots();
 }
 $('teamPreEdit').addEventListener('toggle', () => { if ($('teamPreEdit').open) fillForm($('hubPreForm'), preHub[state.team] || {v:blankV(P)}); });
 bindForm($('hubPreForm'), () => preHub[state.team] ||= {team:state.team, ts:nowTs(), v:blankV(P), scout:'hub'},
@@ -1979,8 +2059,8 @@ $('preCsvDl').addEventListener('click', () => saveText(preCsv(), 'prescout-' + G
 const n2 = x => String(x).padStart(2, '0');
 function backupData(kind) {
   const base = {app:'scout-frc-backup', v:2, kind, game:GAME.id, at:new Date().toISOString()};
-  return kind === 'hub' ? {...base, hub, pre:preHub, picks, sched:sched.hub, teams:teamsDB.hub, ourTeam:settings.ourTeam || '', roster}
-    : {...base, phone, pre:preP, sched:sched.phone, teams:teamsDB.phone, scout:settings.scout || '', station:settings.station ?? null};
+  return kind === 'hub' ? {...base, hub, pre:preHub, picks, sched:sched.hub, teams:teamsDB.hub, ourTeam:settings.ourTeam || '', roster, photos:PH.all('hub')}
+    : {...base, phone, pre:preP, sched:sched.phone, teams:teamsDB.phone, scout:settings.scout || '', station:settings.station ?? null, photos:PH.all('phone')};
 }
 const lastBak = kind => Math.max(settings['bak_' + kind] || 0, AUTO.state(kind) === 'on' ? settings['auto_' + kind] || 0 : 0);
 function saveBackup(kind) {
@@ -1990,7 +2070,7 @@ function saveBackup(kind) {
   settings['bak_' + kind] = Date.now(); save(K_SET, settings); renderBak();
 }
 // a record counts as backed up once a backup was saved after it arrived on the hub (r.got)
-const unbacked = () => { const t = lastBak('hub'); return [...Object.values(hub), ...Object.values(preHub)].filter(r => (r.got || 0) > t).length; };
+const unbacked = () => { const t = lastBak('hub'); return [...Object.values(hub), ...Object.values(preHub), ...PH.all('hub')].filter(r => (r.got || 0) > t).length; };
 
 const AUTO = (() => {
   const ok = 'showSaveFilePicker' in window && 'indexedDB' in window, h = {}, st = {}, timer = {}, err = {};
@@ -2061,14 +2141,14 @@ function newEvent(kind) {
   const hubK = kind === 'hub', ev = hubK ? (sched.hub?.event || teamsDB.hub?.event || '') : (sched.phone?.event || teamsDB.phone?.event || '');
   const nm = Object.keys(hubK ? hub : phone).length, np = Object.keys(hubK ? preHub : preP).length;
   const unsent = hubK ? 0 : Object.values(phone).filter(r => !r.sent).length + Object.values(preP).filter(r => !r.sent).length;
-  const what = `${nm} match record${nm === 1 ? '' : 's'} and ${np} pre-scouted team${np === 1 ? '' : 's'}${ev ? ' from ' + ev : ''}`;
+  const nph = PH.count(kind), what = `${nm} match record${nm === 1 ? '' : 's'}, ${np} pre-scouted team${np === 1 ? '' : 's'}${nph ? ` and ${nph} photo${nph === 1 ? '' : 's'}` : ''}${ev ? ' from ' + ev : ''}`;
   const clear = () => {
     if (hubK) {
       hub = {}; preHub = {}; picks = {}; sched.hub = null; teamsDB.hub = null; roster.shifts = []; settings.eventKey = ''; state.pv = null;
       if (cloud.url) { cloud = {url:'', pw:'', auto:cloud.auto, sent:{}}; saveCloud(); cloudErr = ''; }
       save(K_HUB, hub); save(K_PRE_H, preHub); save(K_PICK, picks); save(K_ROSTER, roster);
     } else { phone = {}; preP = {}; sched.phone = null; teamsDB.phone = null; save(K_PHONE, phone); save(K_PRE_P, preP); }
-    save(K_SCHED, sched); save(K_TEAMS, teamsDB); save(K_SET, settings);
+    save(K_SCHED, sched); save(K_TEAMS, teamsDB); save(K_SET, settings); PH.clear(kind).catch(() => {});
     hubK ? (state.tab = 'event', renderHub(), renderCloud()) : show();
     renderBak(); toast('Ready for a new event');
   };
@@ -2102,7 +2182,7 @@ $('bakFile').addEventListener('change', async e => {
   const bm = fill(from === 'hub' ? d.hub : d.phone, F), bp = fill(d.pre, P), nm = Object.keys(bm).length, np = Object.keys(bp).length;
   const rescue = from === 'phone' && to === 'hub', newer = (mine, k, r) => !mine[k] || r.ts > mine[k].ts;
   const md = document.createElement('div'); md.className = 'modal';
-  md.innerHTML = `<div class="card"><h2 style="margin-top:0">${rescue ? 'Add a phone\'s backup to the hub' : 'Load backup'}</h2><p style="margin-top:0">${esc(file.name)}<br>${from === 'phone' ? `Phone of ${esc(d.scout || 'a scout')}, saved` : 'Saved'} ${esc(new Date(d.at).toLocaleString())}: ${nm} match records, ${np} pre-scouted teams.</p>
+  md.innerHTML = `<div class="card"><h2 style="margin-top:0">${rescue ? 'Add a phone\'s backup to the hub' : 'Load backup'}</h2><p style="margin-top:0">${esc(file.name)}<br>${from === 'phone' ? `Phone of ${esc(d.scout || 'a scout')}, saved` : 'Saved'} ${esc(new Date(d.at).toLocaleString())}: ${nm} match records, ${np} pre-scouted teams${d.photos?.length ? `, ${d.photos.length} photo${d.photos.length === 1 ? '' : 's'}` : ''}.</p>
     <p class="mute">${rescue ? 'Its matches and pre-scouting are added as if scanned; where the hub already has a record, the newer one wins.' : `<b>Merge</b> adds it to what this ${to} has; where both have the same record, the newer one wins. <b>Replace</b> throws away this ${to}'s data first.`}</p>
     <div class="row" style="justify-content:flex-end"><button data-a="n">Cancel</button>${rescue ? '' : '<button data-a="replace">Replace</button>'}<button class="go" data-a="merge">${rescue ? 'Add to hub' : 'Merge'}</button></div></div>`;
   md.addEventListener('click', ev => {
@@ -2123,6 +2203,7 @@ $('bakFile').addEventListener('change', async e => {
         }
       }
       save(K_HUB, hub); save(K_PRE_H, preHub); save(K_PICK, picks); save(K_SCHED, sched); save(K_TEAMS, teamsDB); save(K_SET, settings); save(K_ROSTER, roster);
+      PH.load('hub', d.photos, a === 'replace', got).catch(err => toast('Photos: ' + err.message));
       renderHub();
     } else {
       if (a === 'replace') { phone = bm; preP = bp; sched.phone = d.sched || null; teamsDB.phone = d.teams || null; }
@@ -2135,9 +2216,10 @@ $('bakFile').addEventListener('change', async e => {
       if (!settings.scout && d.scout) settings.scout = d.scout;
       if (settings.station == null && d.station != null) settings.station = d.station;
       save(K_PHONE, phone); save(K_PRE_P, preP); save(K_SCHED, sched); save(K_TEAMS, teamsDB); save(K_SET, settings);
+      PH.load('phone', d.photos, a === 'replace').catch(err => toast('Photos: ' + err.message));
       show();
     }
-    renderBak(); toast(rescue ? `Added: ${nm} matches, ${np} pre-scouted teams` : a === 'merge' ? 'Backup merged' : 'Backup loaded');
+    renderBak(); toast(rescue ? `Added: ${nm} matches, ${np} pre-scouted teams${d.photos?.length ? `, ${d.photos.length} photo${d.photos.length === 1 ? '' : 's'}` : ''}` : a === 'merge' ? 'Backup merged' : 'Backup loaded');
   });
   document.body.appendChild(md); md.querySelector('[data-a=merge]').focus();
 });
@@ -2387,7 +2469,7 @@ document.addEventListener('change', e => { if (e.target.id === 'clAuto') { cloud
 // every save: restamp a changed schedule or team list, and send changes to the sheet soon
 { const before = onSave; onSave = k => { before?.(k); if (k === K_SCHED) stampMeta('sched'); if (k === K_TEAMS) stampMeta('teams');
   if ([K_HUB, K_PRE_H, K_SCHED, K_TEAMS].includes(k)) { if (!cloudApplying) cloudSoon(); else renderCloud(); } }; }
-renderBak(); AUTO.init(); renderCloud(); if (cloud.url && cloud.auto) cloudSoon();
+renderBak(); AUTO.init(); PH.init(); renderCloud(); if (cloud.url && cloud.auto) cloudSoon();
 // ask the browser not to clear this app's storage when the device runs low on space
 navigator.storage?.persist?.().catch(() => {});
 // offline support and installing as an app (only where the app runs from its own site)
