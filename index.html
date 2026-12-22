@@ -37,10 +37,12 @@ label{font-weight:600}
 .bar{position:sticky;top:0;z-index:5;display:flex;align-items:center;gap:10px;padding:8px 12px;background:var(--black);color:#fff;min-height:58px;border-bottom:4px solid var(--green);transition:background .2s}
 .bar #themeBtn{min-width:44px;padding:0 10px;font-size:20px;line-height:1}
 .bar .logo{height:42px;width:auto;flex:none;margin:-4px 0}
-@media(max-width:430px){.bar{gap:6px;padding:8px}.bar button{padding:0 9px}.bar #fsBtn{font-size:14px;line-height:1.1;max-width:76px}.bar .logo{height:36px}#back.hide ~ #title{flex:1;font-size:0}} /* main screens: the falcon stands in for the title */
+@media(max-width:430px){.bar{gap:6px;padding:8px}.bar button{padding:0 9px}.bar #fsBtn{font-size:14px;line-height:1.1;max-width:76px}.bar .logo{height:36px}#back.hide ~ #title{flex:1;font-size:0}#title small{display:none}} /* main screens: the falcon stands in for the title */
 #back:not(.hide) ~ .logo{display:none} /* inside a match the team and match number need the room */
 .bar.R{background:var(--red);color:#fff}.bar.B{background:var(--blue);color:#fff}
 .bar b{font-size:24px;flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.bar b small{font-size:18px;font-weight:500;opacity:.8}
+#hubEvent{margin:0 0 12px}#hubEvent h2{margin:0;font-size:22px}#hubEvent p{margin:2px 0 0}
 .bar button{background:rgba(255,255,255,.16);border-color:transparent;color:inherit}
 .seg{display:inline-flex;border-radius:10px;overflow:hidden;border:1px solid var(--line);background:var(--card)}
 .bar .seg{border-color:rgba(255,255,255,.25);background:rgba(255,255,255,.08)}
@@ -280,6 +282,7 @@ dl.pre{display:grid;grid-template-columns:max-content 1fr;gap:4px 14px;margin:0 
 
 <!-- HUB -->
 <section id="v-hub" class="hide">
+  <div id="hubEvent" class="hide"></div>
   <div class="row" style="margin-bottom:14px">
     <div class="seg" id="hubTabs"><button data-t="join">Join</button><button data-t="event">Event</button><button data-t="scan">Scan</button><button data-t="teams">Teams</button><button data-t="plan">Preview</button><button data-t="matches">Matches</button><button data-t="scouts">Scouts</button><button data-t="data">Data</button></div>
     <span class="mute" id="hubCount"></span><button class="tag hide" id="bakNag" style="border:0;min-height:30px"></button><button class="tag hide" id="cloudChip" style="border:0;min-height:30px"></button>
@@ -596,6 +599,9 @@ const K_SCHED = 'scout.schedule';
 let sched = load(K_SCHED, {hub:null, phone:null});
 /* event team list, known weeks before the schedule: hub and phone each keep {event, list:[[team, name], ...]} */
 const K_TEAMS = 'scout.teams';
+/* the event itself, from TBA (hub only): {key, name, short, start, end, venue, city, state, country, week, type, web, at} */
+const K_EVINFO = 'scout.eventinfo';
+let evInfo = load(K_EVINFO, null);
 let teamsDB = load(K_TEAMS, {hub:null, phone:null});
 const nameIn = (T, t) => (T?.list.find(x => x[0] === +t) || [])[1] || '';
 const hubName = t => nameIn(teamsDB.hub, t), phoneName = t => nameIn(teamsDB.phone, t);
@@ -819,7 +825,7 @@ function show() {
   else if (v === 'entry') { const r = phone[state.edit]; $('title').textContent = `Team ${r.team}   Match ${r.match}`; if (r.color !== 'N') bar.classList.add(r.color); }
   else if (v === 'qr') $('title').textContent = pre ? 'Send pre-scouting' : 'Send to hub';
   else if (v === 'sched') $('title').textContent = 'Get from hub';
-  else $('title').textContent = v === 'hub' ? '5166 Hub' : pre ? '5166 Pre-scout' : '5166 Scout';
+  else { $('title').textContent = v === 'hub' ? '5166 Hub' : pre ? '5166 Pre-scout' : '5166 Scout'; if (v === 'hub') renderHubEvent(); }
   if (sec === 'home') renderHome();
   if (sec === 'prehome') renderPreHome();
   if (sec === 'preentry') renderPreEntry();
@@ -1239,7 +1245,23 @@ function logLine(h) {
   const l = $('log'); if (l.querySelector('p.mute')) l.innerHTML = '';
   l.insertAdjacentHTML('afterbegin', `<div style="padding:4px 0;border-bottom:1px solid var(--line)">${new Date().toLocaleTimeString([], {hour:'numeric', minute:'2-digit'})} · ${h}</div>`);
 }
-function renderHubCount() { const n = Object.keys(hub).length, t = new Set(Object.values(hub).map(r => r.team)).size, np = Object.keys(preHub).length; $('hubCount').textContent = `${n} match records · ${t} teams${np ? ` · ${np} pre-scouted` : ''}`; }
+const evDates = i => { if (!i?.start) return ''; const d = x => { const [y, m, dd] = x.split('-').map(Number); return new Date(y, m - 1, dd); };
+  const a = d(i.start), b = d(i.end || i.start), mo = x => x.toLocaleDateString([], {month:'short'});
+  return a.getTime() === b.getTime() ? `${mo(a)} ${a.getDate()}, ${a.getFullYear()}` : a.getMonth() === b.getMonth() ? `${mo(a)} ${a.getDate()}–${b.getDate()}, ${b.getFullYear()}` : `${mo(a)} ${a.getDate()} – ${mo(b)} ${b.getDate()}, ${b.getFullYear()}`; };
+const hubEventKey = () => sched.hub?.event || teamsDB.hub?.event || '';
+function renderHubEvent() {
+  const ev = hubEventKey(), i = evInfo && (!ev || evInfo.key === ev) ? evInfo : null, el = $('hubEvent');
+  if (!i && !ev) { el.classList.add('hide'); }
+  else {
+    const place = i ? [i.venue, [i.city, i.state, i.country].filter(Boolean).join(', ')].filter(Boolean).join(' · ') : '';
+    el.innerHTML = `<h2>${esc(i?.name || 'Event ' + ev)}</h2><p class="mute">` + [i && evDates(i), place && esc(place), i?.week != null && 'Week ' + (i.week + 1), i?.type && esc(i.type),
+      /^\d{4}[a-z0-9]+$/.test(i?.key || ev) && `<a href="https://www.thebluealliance.com/event/${esc(i?.key || ev)}" target="_blank" rel="noopener">TBA page</a>`,
+      !i && (settings.tbaKey ? 'Name, dates and place load from TBA automatically' : 'Name, dates and place come from a hub with a TBA key')].filter(Boolean).join(' · ') + '</p>';
+    el.classList.remove('hide');
+  }
+  if (state.mode === 'hub') $('title').innerHTML = '5166 Hub' + (i ? ` <small>· ${esc(i.short || i.name)}</small>` : '');
+}
+function renderHubCount() { renderHubEvent(); const n = Object.keys(hub).length, t = new Set(Object.values(hub).map(r => r.team)).size, np = Object.keys(preHub).length; $('hubCount').textContent = `${n} match records · ${t} teams${np ? ` · ${np} pre-scouted` : ''}`; }
 function renderHub() {
   renderHubCount();
   document.querySelectorAll('#hubTabs button').forEach(b => b.setAttribute('aria-pressed', b.dataset.t === (state.tab === 'team' ? 'teams' : state.tab)));
@@ -1475,7 +1497,7 @@ $('tlTba').addEventListener('click', async () => {
   if (!/^\d{4}[a-z0-9]+$/.test(ev || '')) { msg.textContent = 'Enter an event code above, like 2027miket.'; $('eventKey').focus(); return; }
   msg.textContent = 'Loading from The Blue Alliance…'; $('tlTba').disabled = true;
   try {
-    const {list, info} = await tbaTeams(k, ev);
+    const {list, info} = await tbaTeams(k, ev); tbaEventInfo(k, ev, true).catch(() => {});
     if (!list.length) throw new Error(`TBA has no teams for ${ev} yet.`);
     setTeams(list, 'The Blue Alliance', ' School and city are on each team\'s page.', info);
   } catch (e) { msg.textContent = e instanceof TypeError ? 'Could not reach The Blue Alliance. Check the internet connection, or copy and paste the teams page.' : e.message; }
@@ -1574,6 +1596,16 @@ async function tbaFillTeamInfo(k, ev, force) {
   T.info = {...(T.info || {}), ...info}; T.list = T.list.map(([t, n]) => [t, n || nm[t] || '']);
   save(K_TEAMS, teamsDB); return Object.keys(info).length;
 }
+/* the event's name, dates and place; saved only when something changed, so cloud sync isn't stirred up for nothing */
+async function tbaEventInfo(k, ev, force) {
+  if (!force && evInfo?.key === ev && Date.now() - (evInfo.got || 0) < 24 * 3600000) return false;
+  const r = await fetch(`https://www.thebluealliance.com/api/v3/event/${ev}`, {headers:{'X-TBA-Auth-Key':k}}); if (!r.ok) return false;
+  const e = await r.json(), o = {key:ev, name:e.name || '', short:e.short_name || '', start:e.start_date || '', end:e.end_date || '', venue:e.location_name || '',
+    city:e.city || '', state:e.state_prov || '', country:e.country || '', week:e.week ?? null, type:e.event_type_string || '', web:e.website || ''};
+  const same = evInfo && JSON.stringify({...evInfo, at:0, got:0}) === JSON.stringify({...o, at:0, got:0});
+  if (same) { evInfo.got = Date.now(); localStorage.setItem(K_EVINFO, JSON.stringify(evInfo)); return false; }
+  evInfo = {...o, got:Date.now()}; save(K_EVINFO, evInfo); renderHubEvent(); return true;
+}
 const tbaNetMsg = 'Could not reach The Blue Alliance. Check the internet connection. (The claude.ai preview blocks outside sites; this works when the app is hosted as its own site.)';
 $('tbaBtn').addEventListener('click', async () => {
   const k = settings.tbaKey, ev = settings.eventKey, msg = $('tbaMsg');
@@ -1585,6 +1617,7 @@ $('tbaBtn').addEventListener('click', async () => {
     if (!rows.length) throw new Error(`TBA has no qualification schedule for ${ev} yet. It usually appears the evening before quals start.`);
     setSched(ev, rows, 'The Blue Alliance');
     if (ranks) { sched.hub.ranks = ranks; save(K_SCHED, sched); msg.textContent += ` Official rankings for ${Object.keys(ranks).length} teams.`; }
+    try { await tbaEventInfo(k, ev, true); } catch {}
     try { const n = await tbaFillTeamInfo(k, ev, true); if (n) msg.textContent += ` Team details (school, city) for ${n} teams.`; } catch {}
     tbaAuto.last = Date.now(); tbaAuto.err = ''; renderTbaAuto();
   } catch (e) {
@@ -1613,7 +1646,7 @@ async function tbaTick(now) {
   if (!now && (document.hidden || navigator.onLine === false || Date.now() - tbaAuto.last < TBA_EVERY * 60000)) return;
   tbaAuto.busy = true;
   if (sched.hub && sched.hub.event !== ev) { // a schedule for something else (the sample, a pasted page) is left alone; team details are still fine
-    try { if (await tbaFillTeamInfo(k, ev)) tbaAuto.note = 'team details added'; tbaAuto.err = ''; } catch (e) { tbaAuto.err = e instanceof TypeError ? 'no internet, or TBA could not be reached.' : e.message; }
+    try { await tbaEventInfo(k, ev); if (await tbaFillTeamInfo(k, ev)) tbaAuto.note = 'team details added'; tbaAuto.err = ''; } catch (e) { tbaAuto.err = e instanceof TypeError ? 'no internet, or TBA could not be reached.' : e.message; }
     tbaAuto.last = Date.now(); tbaAuto.busy = false; renderTbaAuto(); return;
   }
   try {
@@ -1632,6 +1665,7 @@ async function tbaTick(now) {
         else tbaAuto.note = 'nothing new';
       }
     }
+    try { if (await tbaEventInfo(k, ev)) tbaAuto.note += (tbaAuto.note ? ', ' : '') + 'event details updated'; } catch {}
     try { if (await tbaFillTeamInfo(k, ev)) tbaAuto.note += (tbaAuto.note ? ', ' : '') + 'team details added'; } catch {}
   } catch (e) { tbaAuto.err = e instanceof TypeError ? 'no internet, or TBA could not be reached.' : e.message; }
   tbaAuto.last = Date.now(); tbaAuto.busy = false; renderTbaAuto();
@@ -2150,7 +2184,7 @@ $('preCsvDl').addEventListener('click', () => saveText(preCsv(), 'prescout-' + G
 const n2 = x => String(x).padStart(2, '0');
 function backupData(kind) {
   const base = {app:'scout-frc-backup', v:2, kind, game:GAME.id, at:new Date().toISOString()};
-  return kind === 'hub' ? {...base, hub, pre:preHub, picks, sched:sched.hub, teams:teamsDB.hub, ourTeam:settings.ourTeam || '', roster, photos:PH.all('hub')}
+  return kind === 'hub' ? {...base, hub, pre:preHub, picks, sched:sched.hub, teams:teamsDB.hub, ourTeam:settings.ourTeam || '', roster, event:evInfo, photos:PH.all('hub')}
     : {...base, phone, pre:preP, sched:sched.phone, teams:teamsDB.phone, scout:settings.scout || '', station:settings.station ?? null, photos:PH.all('phone')};
 }
 const lastBak = kind => Math.max(settings['bak_' + kind] || 0, AUTO.state(kind) === 'on' ? settings['auto_' + kind] || 0 : 0);
@@ -2195,7 +2229,7 @@ const AUTO = (() => {
   };
 })();
 // every save of scouting data marks the matching backup as needing a rewrite
-const HUB_KEYS = [K_HUB, K_PRE_H, K_PICK, K_SCHED, K_TEAMS, 'scout.roster'], PHONE_KEYS = [K_PHONE, K_PRE_P, K_SCHED, K_TEAMS];
+const HUB_KEYS = [K_HUB, K_PRE_H, K_PICK, K_SCHED, K_TEAMS, 'scout.roster', K_EVINFO], PHONE_KEYS = [K_PHONE, K_PRE_P, K_SCHED, K_TEAMS];
 onSave = k => { if (HUB_KEYS.includes(k)) AUTO.dirty('hub'); if (PHONE_KEYS.includes(k)) AUTO.dirty('phone'); };
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') AUTO.flush(); });
 
@@ -2235,7 +2269,7 @@ function newEvent(kind) {
   const nph = PH.count(kind), what = `${nm} match record${nm === 1 ? '' : 's'}, ${np} pre-scouted team${np === 1 ? '' : 's'}${nph ? ` and ${nph} photo${nph === 1 ? '' : 's'}` : ''}${ev ? ' from ' + ev : ''}`;
   const clear = () => {
     if (hubK) {
-      hub = {}; preHub = {}; picks = {}; sched.hub = null; teamsDB.hub = null; roster.shifts = []; settings.eventKey = ''; state.pv = null;
+      hub = {}; preHub = {}; picks = {}; sched.hub = null; teamsDB.hub = null; evInfo = null; save(K_EVINFO, evInfo); roster.shifts = []; settings.eventKey = ''; state.pv = null;
       if (cloud.url) { cloud = {url:'', pw:'', auto:cloud.auto, sent:{}}; saveCloud(); cloudErr = ''; }
       save(K_HUB, hub); save(K_PRE_H, preHub); save(K_PICK, picks); save(K_ROSTER, roster);
     } else { phone = {}; preP = {}; sched.phone = null; teamsDB.phone = null; save(K_PHONE, phone); save(K_PRE_P, preP); }
@@ -2281,7 +2315,7 @@ $('bakFile').addEventListener('change', async e => {
     if (a !== 'merge' && a !== 'replace') return;
     if (to === 'hub') {
       const got = rescue ? Date.now() : 0; // records rescued from a phone are new to the hub, so not yet in a hub backup
-      if (a === 'replace') { hub = bm; preHub = bp; picks = d.picks || {}; sched.hub = d.sched || null; teamsDB.hub = d.teams || null; if (d.roster) roster = d.roster; }
+      if (a === 'replace') { hub = bm; preHub = bp; picks = d.picks || {}; sched.hub = d.sched || null; teamsDB.hub = d.teams || null; if (d.roster) roster = d.roster; evInfo = d.event || null; save(K_EVINFO, evInfo); }
       else {
         Object.entries(bm).forEach(([k, r]) => { if (newer(hub, k, r)) { delete r.sent; r.got = got; hub[k] = r; } });
         Object.entries(bp).forEach(([t, r]) => { if (newer(preHub, t, r)) { delete r.sent; r.got = got; preHub[t] = r; } });
@@ -2289,6 +2323,7 @@ $('bakFile').addEventListener('change', async e => {
           Object.entries(d.picks || {}).forEach(([ev2, ts]) => { const mine = picks[ev2] ||= {}; Object.entries(ts).forEach(([t, p]) => mine[t] ||= p); });
           if (!sched.hub && d.sched) sched.hub = d.sched;
           if (!teamsDB.hub && d.teams) teamsDB.hub = d.teams;
+          if (!evInfo && d.event) { evInfo = d.event; save(K_EVINFO, evInfo); }
           if (!settings.ourTeam && d.ourTeam) settings.ourTeam = d.ourTeam;
           if (!roster.shifts.length && d.roster) roster = d.roster;
         }
@@ -2440,12 +2475,14 @@ const saveCloud = () => localStorage.setItem(K_CLOUD, JSON.stringify(cloud)); //
 const hsh = s => { let h = 5381; for (let i = 0; i < s.length; i++) h = (h * 33 ^ s.charCodeAt(i)) >>> 0; return h.toString(36) + s.length.toString(36); };
 const recBody = r => { const {got, sent, ...b} = r; return JSON.stringify(b); };
 /* the schedule and team list carry `at`, the time they last changed on any hub, so the newest copy wins */
-const META = {sched: () => sched.hub, teams: () => teamsDB.hub};
+const META = {sched: () => sched.hub, teams: () => teamsDB.hub, event: () => evInfo};
+const META_STORE = {sched: [K_SCHED, () => sched], teams: [K_TEAMS, () => teamsDB], event: [K_EVINFO, () => evInfo]};
 const metaHash = k => META[k]() ? hsh(JSON.stringify({...META[k](), at:0})) : '';
-const metaSeen = {sched: metaHash('sched'), teams: metaHash('teams')};
+const metaHash2 = k => META[k]() ? hsh(JSON.stringify({...META[k](), at:0, got:0})) : '';
+const metaSeen = {sched: metaHash('sched'), teams: metaHash('teams'), event: metaHash2('event')};
 function stampMeta(k) {
-  const h = metaHash(k); if (h === metaSeen[k]) return; metaSeen[k] = h;
-  if (META[k]()) { META[k]().at = Date.now(); localStorage.setItem(k === 'sched' ? K_SCHED : K_TEAMS, JSON.stringify(k === 'sched' ? sched : teamsDB)); }
+  const h = k === 'event' ? metaHash2(k) : metaHash(k); if (h === metaSeen[k]) return; metaSeen[k] = h;
+  if (META[k]()) { META[k]().at = Date.now(); const [key, obj] = META_STORE[k]; localStorage.setItem(key, JSON.stringify(obj())); }
 }
 function cloudItems() {
   const m = Object.entries(hub).map(([k, r]) => ({id:'m:' + k, key:k, ts:r.ts, data:recBody(r), r}));
@@ -2481,7 +2518,7 @@ async function cloudSync(manual) {
       {name:'Pre-scouting', head:['updated','team','name','scout', ...P.map(f => f.id)], items:c.p.filter(isPending),
         row: it => [stamp(it.r.ts * 60000), it.r.team, hubName(it.r.team), it.r.scout || '', ...P.map(f => preTxt(f, it.r.v[f.id]))]},
       {name:'Event', head:['updated','what'], items:c.e.filter(isPending),
-        row: it => { const o = JSON.parse(it.data); return [it.ts ? stamp(it.ts) : '', it.key === 'sched' ? `Schedule for ${o.event}: ${o.rows.length} matches` : `Team list for ${o.event}: ${o.list.length} teams`]; }},
+        row: it => { const o = JSON.parse(it.data); return [it.ts ? stamp(it.ts) : '', it.key === 'sched' ? `Schedule for ${o.event}: ${o.rows.length} matches` : it.key === 'event' ? `Event: ${o.name} (${o.key}), ${o.start} to ${o.end}` : `Team list for ${o.event}: ${o.list.length} teams`]; }},
     ];
     for (const t of tables) for (let i = 0; i < t.items.length; i += 250) {
       const part = t.items.slice(i, i + 250);
@@ -2503,6 +2540,7 @@ async function cloudSync(manual) {
       if (!META[k]() || (o.at || 0) > (META[k]().at || 0)) {
         cloudApplying = true;
         if (k === 'sched') { sched.hub = o; metaSeen.sched = metaHash('sched'); save(K_SCHED, sched); }
+        else if (k === 'event') { evInfo = o; metaSeen.event = metaHash2('event'); save(K_EVINFO, evInfo); }
         else { teamsDB.hub = o; metaSeen.teams = metaHash('teams'); save(K_TEAMS, teamsDB); }
         cloudApplying = false; got++;
       }
@@ -2558,8 +2596,8 @@ document.addEventListener('click', async e => {
 });
 document.addEventListener('change', e => { if (e.target.id === 'clAuto') { cloud.auto = e.target.checked; saveCloud(); if (cloud.auto) cloudSoon(); } });
 // every save: restamp a changed schedule or team list, and send changes to the sheet soon
-{ const before = onSave; onSave = k => { before?.(k); if (k === K_SCHED) stampMeta('sched'); if (k === K_TEAMS) stampMeta('teams');
-  if ([K_HUB, K_PRE_H, K_SCHED, K_TEAMS].includes(k)) { if (!cloudApplying) cloudSoon(); else renderCloud(); } }; }
+{ const before = onSave; onSave = k => { before?.(k); if (k === K_SCHED) stampMeta('sched'); if (k === K_TEAMS) stampMeta('teams'); if (k === K_EVINFO) stampMeta('event');
+  if ([K_HUB, K_PRE_H, K_SCHED, K_TEAMS, K_EVINFO].includes(k)) { if (!cloudApplying) cloudSoon(); else renderCloud(); } }; }
 renderBak(); AUTO.init(); PH.init(); renderCloud(); setTimeout(() => tbaTick(false), 5000); if (cloud.url && cloud.auto) cloudSoon();
 // ask the browser not to clear this app's storage when the device runs low on space
 navigator.storage?.persist?.().catch(() => {});
