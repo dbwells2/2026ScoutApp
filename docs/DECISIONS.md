@@ -18,6 +18,7 @@ Why the app works the way it does. These were decided with the scouting lead in 
 - **The hub pushes the schedule to phones by QR**, either the whole schedule or one station's robots ("Only Red 1"). Phones then fill in team numbers by themselves.
 - **The team list comes before the schedule**, for pre-scouting. Once the schedule is loaded, it fills in the team list itself, so phones that scan the whole schedule don't need the team list codes.
 - **A hub with a TBA key updates scores by itself** every 10 minutes while open and online, so nobody has to remember to reload. Cloud sync carries the scores to other hubs, so only one hub needs the key, and the key itself is never put on the sheet. (Decided December 22, 2026.)
+- **TBA also gives the event's name, dates and place, and each team's school and city.** They show on every hub (header and team pages) and travel by cloud sync, so a hub without a key still has them.
 - **Reloading the schedule is safe**: it never deletes scouting data, and matches added by hand (replays) survive a reload.
 
 ## Pre-scouting
@@ -29,7 +30,9 @@ Why the app works the way it does. These were decided with the scouting lead in 
 - **Scout accuracy** compares each scout's counts with official alliance scores (ridge least squares), shown relative to the average scout, so a consistent over-counter shows up.
 
 ## Numbers
-- **Average points from scouting** (what 2025 called MOJO) and **OPR from official scores** are both shown. They measure the same thing two ways. EPA (Statbotics) is similar to OPR and not built in.
+- **Average points from scouting** (what 2025 called MOJO) and **OPR from official scores** are both shown. They measure the same thing two ways. The app calculates OPR itself from TBA's official alliance scores, the same method TBA uses, so it works from a pasted schedule too. EPA (Statbotics) is similar to OPR and not built in.
+- **No OPR from scouting data.** OPR exists to guess each robot's share from alliance totals; our scouts already watch each robot, so Avg pts is that number. The useful check is comparing OPR with Avg pts (and the Scouts tab's accuracy check does it per scout). (Decided December 22, 2026.)
+- **Official numbers are tinted purple** everywhere (rank, ranking score, win-loss-tie, OPR); plain numbers come from our scouting. Students kept mixing the two up. Keep the `tba` class on any new official column. (Decided December 22, 2026.)
 - The match preview predicts each alliance's score both ways.
 
 ## Backup and events
