@@ -12,7 +12,9 @@ Scan with a phone's camera to open the scouting app.
 
 The ◐ button in the top bar switches colors: ◐ follows the device's light/dark setting, ☀ is always light, ☾ is always dark. Each device remembers its own choice.
 
-Installs as an app (Chrome: ⋮ → Install app; Safari: Share → Add to Home Screen) and opens with no internet after the first visit.
+Installs as an app (Chrome: ⋮ → Install app; Edge: ⋯ → Apps → Install this site as an app; Safari: Share → Add to Home Screen) and opens with no internet after the first visit. A browser tab works just as well; installing only gives it its own window and icon.
+
+**Updates:** no need to reinstall. Each time the app opens with internet it loads the newest version from GitHub; close and reopen it (or reload) after a change. With no internet it opens the last version it had.
 
 ## Files
 - `index.html` – the whole app
@@ -38,7 +40,7 @@ Phones have a **Pre** mode: one page per team (drive, weight, size, auto, what i
 
 ## Hub tabs
 - **Where numbers come from:** columns and boxes tinted purple are official, from TBA (rank, ranking score, win-loss-tie, and OPR, which the app calculates from official alliance scores). Plain ones come from our scouting. The same tint is used on the team page, Preview and Compare.
-- **Teams:** rankings with avg pts, OPR, official rank, ranking score and win-loss-tie (with a TBA key), driver and defense ratings, pick list tags and Picked marks. Tap a team for its page: with a TBA key, the top shows its name, school, city, rookie year and website (loaded with the team list, or automatically once the schedule is in; cloud sync carries them to other hubs), plus a link to its TBA page.
+- **Teams:** rankings with avg pts, OPR, official rank, ranking score and win-loss-tie (with a TBA key), driver and defense ratings, pick list tags and Picked marks. Tap a team for its page: with a TBA key, the top shows its name, school, city, rookie year and website (loaded with the team list, or automatically once the schedule is in; cloud sync carries them to other hubs), plus a link to its TBA page. If those are missing on a hub with a key, the team page has a **Get school and city from TBA** button.
 - **Preview:** a match's six robots side by side with predicted scores; set **Our team** to jump between your matches. **Compare** puts any teams side by side.
 - **Matches:** the **Scouting check** compares each alliance's scouted points with the official score and flags big gaps, with a per-scout summary.
 - **Scouts:**
@@ -49,7 +51,9 @@ Phones have a **Pre** mode: one page per team (drive, weight, size, auto, what i
 - **Data:** CSV exports (matches, teams, pre-scouting) and **Backup**.
 
 ## Cloud sync (Google Sheet)
-Hubs with internet can share data through a Google Sheet the team owns: a phone collecting codes in the stands uploads, and the hub in the pits (and anyone else running Hub) gets the same data. Matches, pre-scouting, the schedule and the team list are shared; pick list tags and notes stay on each hub. Where two hubs have the same record, the newer one wins. Scouts' phones still send by QR and need no internet.
+Hubs with internet can share data through a Google Sheet the team owns: a phone collecting codes in the stands uploads, and the hub in the pits (and anyone else running Hub) gets the same data. Shared through the sheet: matches, pre-scouting answers, the schedule (with official scores, rankings and replays), the team list (with school and city) and the event's name, dates and place. Stays on each hub: pick list tags and notes, the scout rotation, photos, settings, backups, and the TBA key and sheet link/password.
+
+**Setting up another hub:** open the app in Hub mode, **Data → Cloud sync**, paste the link and password, **Connect**. Everything shared arrives on the first sync. Type **Our team** (Preview tab) on each hub. Only one hub needs the TBA key; it keeps scores and rankings coming for all of them. Where two hubs have the same record, the newer one wins. Scouts' phones still send by QR and need no internet.
 
 **At events, use cellular data, never a phone's Wi-Fi hotspot: FIRST doesn't allow hotspots.** With no signal nothing is lost; changes wait and go at the next try.
 
@@ -71,7 +75,7 @@ If you change the script later, use **Deploy → Manage deployments → edit →
 Hub and phones each have a **Backup** card (hub: Data tab; phones: bottom of the Scout and Pre screens).
 - **Save backup file:** one file with everything on that device. **Load backup file** merges it (newer copy of each record wins) or replaces. A phone's backup can be loaded on the hub to rescue matches a broken phone never sent.
 - **Auto-backup:** in Chrome on Chromebooks and computers, pick a file once and the app rewrites it 2 seconds after every change. After the app restarts, tap **Resume auto-backup** once if the browser asks. Other browsers (Android, iPhone) don't allow it, so save a file by hand; the hub shows **Not backed up: N new records** until you do.
-- **Start a new event:** clears the event's schedule, team list, matches, pre-scouting, tags and shifts on that device. Scout names, station, our team number, the TBA key and settings stay. It asks first, and offers **Save backup, then start new**: that file is the old event's archive (named after the event and date). To look back at an old event, **Load backup file** and choose **Replace**. Save a backup of the current event first if you need it. Starting a new event also turns off auto-backup, so the old file keeps the old event, and disconnects the hub from its Google Sheet, since each sheet holds one event.
+- **Start a new event:** clears the event's schedule, team list, event details, matches, pre-scouting, photos, tags and shifts on that device. Scout names, station, our team number, the TBA key and settings stay. It asks first, and offers **Save backup, then start new**: that file is the old event's archive (named after the event and date). To look back at an old event, **Load backup file** and choose **Replace**. Save a backup of the current event first if you need it. Starting a new event also turns off auto-backup, so the old file keeps the old event, and disconnects the hub from its Google Sheet, since each sheet holds one event.
 - Uninstalling the app does **not** delete its data: the browser keeps it for the site. Use **Start a new event** to clear it.
 
 ## Changing the game each season

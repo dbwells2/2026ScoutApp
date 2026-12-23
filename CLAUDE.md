@@ -44,6 +44,8 @@ Then open http://localhost:8000/ (hub: `#hub`, phone: `#scout`, pre-scouting: `#
 - Phone: **Add 12 sample matches**.
 - Hub, Data tab: **Load sample event** (18 teams, 10 matches each).
 
+To test TBA features, enter a real read key and a past event code (any 2025 event, copied from its TBA page address) on the hub's Event tab; everything TBA-related (schedule, scores, rankings, team details, event header) loads as it would at an event.
+
 There are no automated tests. Test by using the app in a browser at phone width (375 px) and desktop width, in light and dark mode. After a change, at least: create a match on a phone, show its QR, paste the code text into the hub's Scan tab paste box, and check the hub's Teams and Preview tabs.
 
 ## Code map (`index.html`)
@@ -56,6 +58,7 @@ Search for these section markers (`/* ---------- name ---------- */`):
 - **scouts**: rotation planner, coverage grid, scout accuracy (ridge regression against official scores).
 - **match preview and compare**.
 - **backup**: save/load backup files, auto-backup (File System Access API, Chrome desktop/Chromebook only), Start a new event.
+- `tbaTeams` / `tbaFillTeamInfo` (team details), `tbaEventInfo` / `renderHubEvent` (event header).
 - `tbaRead` / `tbaTick` (near the TBA button, Event tab): reading TBA, and the automatic score updates every `TBA_EVERY` minutes on a hub with a key.
 - **mode switch & boot**.
 - **cloud sync (Google Sheet)**.
